@@ -471,16 +471,31 @@ function LoginLinkRequestDialog({ worker, onClose, onLink }: { worker: WorkerDet
   );
 }
 
+/** The API's set-password link, moved onto this owner app's own address. */
+export function ownAppLink(link: string): string {
+  if (typeof window === 'undefined') return link;
+  try {
+    const u = new URL(link);
+    return `${window.location.origin}${u.pathname}${u.search}`;
+  } catch {
+    return link;
+  }
+}
+
 /** The link, with ways to send it: WhatsApp to their number, or copy. */
 export function LoginLinkDialog({ name, link, onClose }: { name: string; link: LoginLink; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
   const digits = link.login.replace(/\D/g, '');
+  // The set-password page is on this same owner app: point the link at the
+  // address the owner is using, not at whatever the API was configured with
+  // (a stale CORS_ORIGIN sent drivers to the wrong site).
+  const url = ownAppLink(link.link);
   const message =
-    `Hello ${name}, this is your Morbeez login. Open this link to set your password: ${link.link}\n\n` +
+    `Hello ${name}, this is your Morbeez login. Open this link to set your password: ${url}\n\n` +
     `Then open the Morbeez app, tap Driver, and sign in with ${displayLogin(link.login)} and that password. The link works once, for 7 days.`;
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(link.link);
+      await navigator.clipboard.writeText(url);
       setCopied(true);
     } catch {
       setCopied(false);
@@ -502,7 +517,7 @@ export function LoginLinkDialog({ name, link, onClose }: { name: string; link: L
       onClose={onClose}
       onSubmit={onClose}
     >
-      <input className="link-input form-wide" readOnly value={link.link} aria-label="Password set-up link" onFocus={(e) => e.target.select()} />
+      <input className="link-input form-wide" readOnly value={url} aria-label="Password set-up link" onFocus={(e) => e.target.select()} />
       <div className="link-actions form-wide">
         <a
           className="button button-primary"
