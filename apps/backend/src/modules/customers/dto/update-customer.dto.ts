@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 import { CustomerContactDto } from './customer-contact.dto';
 import { LANGUAGES } from '../../../common/languages';
 
@@ -54,6 +54,16 @@ export class UpdateCustomerDto {
   @IsOptional()
   @IsBoolean()
   doNotCall?: boolean;
+
+  @ApiPropertyOptional({ description: 'Their WhatsApp messages are read into order suggestions' })
+  @IsOptional()
+  @IsBoolean()
+  whatsappOrders?: boolean;
+
+  @ApiPropertyOptional({ description: 'When they like to be called, HH:MM; null clears it', nullable: true, example: '07:30' })
+  @IsOptional()
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'callTime must be HH:MM' })
+  callTime?: string | null;
 
   @ApiPropertyOptional({ description: 'How a driver finds the shop; null or blank clears it', nullable: true })
   @IsOptional()

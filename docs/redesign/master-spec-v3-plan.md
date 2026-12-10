@@ -245,6 +245,49 @@ payables, closed periods, the forms and profiles on a phone);
 `redesign-home-e2e` checks the three buttons; `accounting-e2e` counts 55
 accounts.
 
+**Driver and vehicle come only from the trip (the client, 10 Dec 2026).**
+"In delivery … just enter the customer quantity of products. Other details
+are kept in the background … The route is fixed. The driver and vehicle are
+assigned and delegated in the trips menu. In procurement also … because
+driver vehicle may change even last minute."
+- *Create Delivery Order* asks for the customer, the delivery date and the
+  products and quantities (rates prefilled). The route is the customer's
+  usual route, shown read-only. Time, credit term, address and notes wait
+  under "More details (optional)". No driver or vehicle.
+- *Create Procurement* and *Schedule a pickup* have no driver or vehicle: the
+  trip that collects it brings them. "Mark as picked up" still records which
+  vehicle actually collected (a record, not an assignment).
+- *Trips → Add delivery* lists first the orders for the trip's route and day
+  (older orders that named a driver or vehicle still match on those).
+- The API still accepts a planned driver or vehicle (optional), so nothing
+  already saved changes. No migration.
+Proof: `redesign-orders-e2e` (route line, no driver/vehicle fields, More
+details folded), `redesign-procurement-e2e` (no driver/vehicle fields),
+`redesign-parties-e2e` ("New Order" from a profile), `owner-modules-e2e`
+(orders and POs saved without them, then put on a trip).
+
+**Route and taking the order on New customer (the client, 10 Dec 2026).** "In
+new customer add option to select route. Dynamic select route and create new
+route. Enable disable AI call or WhatsApp order, prefer time — to which time
+need to call."
+- *Route* sits right after the phone: pick one, or type a new name and
+  "Create new route" (it's made and chosen without leaving the form). The
+  delivery order takes its route from here.
+- *Taking their order* (migration `20261210080000_customer-order-contact.js`):
+  **AI call** on or off (the existing `do_not_call`, shown as a switch: off,
+  the AI agent never rings them); **WhatsApp orders** on or off
+  (`customer.whatsapp_orders`, on unless turned off: off, their messages are
+  kept on AI Orders as "WhatsApp orders are off" and not read into an order —
+  "Read it again" once on); **Call at** (`customer.call_time`, HH:MM): AI
+  Calling shows the time and lists them earliest first. Nothing calls by
+  itself; calls stay the owner's to place.
+- The profile shows "AI call · WhatsApp · call at 08:15 AM".
+Proof: `customers.service.spec` (defaults, set, cleared, left alone);
+`customer-onboarding-e2e` (field order with the route, a route created from the
+box, the switches and time saved and shown); `integrations-e2e` (a WhatsApp
+message from a customer with WhatsApp orders off, then read again once on;
+the time to call on AI Calling; a bad time refused).
+
 ---
 
 ## 4. The phases

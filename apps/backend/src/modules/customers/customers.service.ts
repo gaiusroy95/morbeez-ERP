@@ -221,6 +221,9 @@ export class CustomersService {
       place: dto.place?.trim() || null,
       address: dto.address?.trim() || null,
       landmark: dto.landmark?.trim() || null,
+      doNotCall: dto.doNotCall ?? false,
+      whatsappOrders: dto.whatsappOrders ?? true,
+      callTime: dto.callTime || null,
     });
     await this.customers.recordTermsVersionWithClient(client, created.id, 'created', actorUserId);
     // Their usual route: a stop at the end of it (Routes).
@@ -261,6 +264,8 @@ export class CustomersService {
         ...(dto.address !== undefined && { address: dto.address?.trim() || null }),
         ...(dto.landmark !== undefined && { landmark: dto.landmark?.trim() || null }),
         ...(dto.doNotCall !== undefined && { doNotCall: dto.doNotCall }),
+        ...(dto.whatsappOrders !== undefined && { whatsappOrders: dto.whatsappOrders }),
+        ...(dto.callTime !== undefined && { callTime: dto.callTime || null }),
       });
       if (dto.routeId !== undefined && dto.routeId !== before.routeId) {
         await this.routes.placeWithClient(client, tenantId, 'customer', id, dto.routeId);

@@ -117,6 +117,10 @@ export class WhatsAppService {
     if (!customer) {
       return settle({ status: 'no_customer', note: `No customer has the number +${m.fromPhone}. Add it to the customer, then read it again.` });
     }
+    // The customer's WhatsApp orders are off (the client, 10 Dec 2026): kept, not read into an order.
+    if (!customer.whatsappOrders) {
+      return settle({ status: 'whatsapp_off', customerId: customer.id, note: `WhatsApp orders are off for ${customer.name}. Turn them on on the customer, then read it again — or place it by hand.` });
+    }
 
     const { products, lastPrices } = await this.db.withTenantReadOnly(tenantId, 'morbeez_ai', async (client) => ({
       products: await this.data.products(client),

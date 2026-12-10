@@ -174,11 +174,23 @@ function jpegSize(buf) {
     const dialog = page.locator('dialog[open]');
     await dialog.getByRole('heading', { name: 'New customer' }).waitFor();
     const labels = (await dialog.locator('.field > label').allInnerTexts()).map((l) => l.trim());
-    const asked = ['Name', 'Contact person (optional)', 'Phone (optional)', 'Location — GPS (optional)', 'Landmark (optional)', 'Shop photo — front (optional)'];
-    check('the form asks in the client’s order: name, contact person, phone, GPS location, landmark, shop photo', asked.every((l, i) => labels[i] === l), labels.slice(0, 6).join(' | '));
+    // The client, 20 Nov 2026, and the route on 10 Dec 2026.
+    const asked = ['Name', 'Contact person (optional)', 'Phone (optional)', 'Route (optional)', 'Location — GPS (optional)', 'Landmark (optional)', 'Shop photo — front (optional)'];
+    check('the form asks in the client’s order: name, contact person, phone, route, GPS location, landmark, shop photo', asked.every((l, i) => labels[i] === l), labels.slice(0, 7).join(' | '));
     await dialog.getByLabel('Name', { exact: true }).fill(`Udupi Grand ${s}`);
     await dialog.getByLabel('Contact person (optional)').fill('Manjunath');
     await dialog.getByLabel('Phone (optional)').fill('+919800000082');
+    // The route: picked here — or, as here, created from what was typed.
+    await dialog.getByLabel('Route (optional)', { exact: true }).click();
+    await dialog.locator('.picker-search').fill(`Udupi Ring ${s}`);
+    await dialog.getByRole('button', { name: /Create new route/ }).click();
+    const addRoute = page.locator('dialog[open]').last();
+    await addRoute.getByRole('heading', { name: 'Add a route' }).waitFor();
+    check('a new route is made from the route box, with the name already typed', (await addRoute.getByLabel('Name', { exact: true }).inputValue()) === `Udupi Ring ${s}`);
+    await addRoute.getByRole('button', { name: 'Add route' }).click();
+    await page.waitForFunction(() => document.querySelectorAll('dialog[open]').length === 1, null, { timeout: 15000 });
+    check('…and chosen for the customer', (await dialog.getByLabel('Route (optional)', { exact: true }).innerText()).includes(`Udupi Ring ${s}`));
+    if (shots) await page.screenshot({ path: path.join(shots, 'onboarding-route.png') });
     await dialog.getByRole('button', { name: 'Use my location' }).click();
     const where = dialog.getByLabel('Location — GPS (optional)');
     await page.waitForFunction(() => /12\.295800, 76\.639400/.test(document.querySelector('dialog[open] .location-input input')?.value ?? ''));
@@ -189,6 +201,17 @@ function jpegSize(buf) {
     await dialog.getByLabel('Shop photo — front (optional)').setInputFiles({ name: 'IMG_20261120.jpg', mimeType: 'image/jpeg', buffer: big });
     await dialog.locator('img.shop-photo').waitFor();
     check('the photo shows before it is sent', await dialog.locator('img.shop-photo').evaluate((img) => img.naturalWidth === 3000));
+    // Taking their order (the client, 10 Dec 2026): AI call and WhatsApp on unless switched off, and when to call.
+    const contact = dialog.locator('.order-contact');
+    const aiCall = contact.getByLabel(/AI call/);
+    const whatsapp = contact.getByLabel(/WhatsApp orders/);
+    check('AI call and WhatsApp orders start switched on', (await aiCall.isChecked()) && (await whatsapp.isChecked()));
+    await whatsapp.uncheck();
+    await contact.getByLabel('Call at (optional)').fill('08:15');
+    if (shots) {
+      await contact.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: path.join(shots, 'onboarding-order-contact.png') });
+    }
     check('the form fits the phone', await page.evaluate(() => window.innerWidth === 400 && document.documentElement.scrollWidth <= 401));
     // The coordinates show whole: the box is wide enough for them.
     const shown = await where.evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
@@ -202,7 +225,16 @@ function jpegSize(buf) {
     await dialog.getByRole('button', { name: 'Add customer' }).click();
     await page.locator('.detail').getByText(`Udupi Grand ${s}`).first().waitFor({ timeout: 20000 });
 
-    const made = (await db.query(`SELECT id, contact, landmark, shop_photo_type FROM trading_partners.customer WHERE name = $1`, [`Udupi Grand ${s}`])).rows[0];
+    const made = (
+      await db.query(
+        `SELECT c.id, c.contact, c.landmark, c.shop_photo_type, c.do_not_call, c.whatsapp_orders, to_char(c.call_time, 'HH24:MI') AS call_time, r.name AS route
+           FROM trading_partners.customer c LEFT JOIN trading_partners.route_stop rs ON rs.customer_id = c.id LEFT JOIN trading_partners.route r ON r.id = rs.route_id
+          WHERE c.name = $1`,
+        [`Udupi Grand ${s}`],
+      )
+    ).rows[0];
+    check('saved: on the new route; AI call on, WhatsApp orders off, call at 08:15', made.route === `Udupi Ring ${s}` && made.do_not_call === false && made.whatsapp_orders === false && made.call_time === '08:15',
+      JSON.stringify({ route: made.route, dnc: made.do_not_call, wa: made.whatsapp_orders, at: made.call_time }));
     const madePin = (await db.query(`SELECT latitude::text, longitude::text FROM fulfilment.place_pin WHERE kind = 'customer' AND ref_id = $1`, [made.id])).rows[0];
     check(
       'saved: the contact person, the landmark, the phone’s position as the pin, the photo',
@@ -218,6 +250,7 @@ function jpegSize(buf) {
     await page.waitForFunction(() => (document.querySelector('.detail img.shop-photo')?.naturalWidth ?? 0) > 0);
     const details = (await panel.innerText()).replace(/\s+/g, ' ');
     check('the profile shows the shop, who to ask for, the landmark and the location', /Manjunath/.test(details) && /Next to Canara Bank/.test(details) && /12\.2958, 76\.6394/.test(details), details.slice(0, 300));
+    check('…how they give their order', /AI call · call at 08:15 AM/.test(details), details.slice(0, 600));
     check('…the location opens Google Maps', (await panel.getByRole('link', { name: '12.2958, 76.6394' }).getAttribute('href')).includes('12.2958'));
     if (shots) await page.screenshot({ path: path.join(shots, 'onboarding-profile.png'), fullPage: true });
 
@@ -244,8 +277,8 @@ function jpegSize(buf) {
       await mlPage.waitForURL((u) => !/\/login/.test(u.toString()));
       await mlPage.goto(`${BASE}/customers?new=1`);
       await mlPage.locator('dialog[open] .field > label').first().waitFor();
-      const mlLabels = (await mlPage.locator('dialog[open] .field > label').allInnerTexts()).slice(0, 6).join(' | ');
-      check('in Malayalam: കോൺടാക്ട് പേഴ്സൺ, ലൊക്കേഷൻ, ലാൻഡ്മാർക്ക്, ഫോട്ടോ', /കോൺടാക്ട് പേഴ്സൺ/.test(mlLabels) && /ലൊക്കേഷൻ/.test(mlLabels) && /ലാൻഡ്മാർക്ക്/.test(mlLabels) && /ഫോട്ടോ/.test(mlLabels), mlLabels);
+      const mlLabels = (await mlPage.locator('dialog[open] .field > label').allInnerTexts()).slice(0, 7).join(' | ');
+      check('in Malayalam: കോൺടാക്ട് പേഴ്സൺ, റൂട്ട്, ലൊക്കേഷൻ, ലാൻഡ്മാർക്ക്, ഫോട്ടോ', /കോൺടാക്ട് പേഴ്സൺ/.test(mlLabels) && /റൂട്ട്/.test(mlLabels) && /ലൊക്കേഷൻ/.test(mlLabels) && /ലാൻഡ്മാർക്ക്/.test(mlLabels) && /ഫോട്ടോ/.test(mlLabels), mlLabels);
       if (shots) await mlPage.screenshot({ path: path.join(shots, 'onboarding-form-ml.png') });
     } finally {
       await owner.raw('PATCH', '/users/me/preferences', { language: 'en' });

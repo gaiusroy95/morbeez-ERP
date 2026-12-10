@@ -269,6 +269,19 @@ const reportOf = (o, status, vars, transcript) => ({
     const reread = await owner.raw('POST', `/ai/whatsapp/messages/${strangerMsg.id}/read-again`);
     check('read again once the number is on a customer, it becomes a suggestion for today', reread.status === 200 && reread.body.status === 'suggested' && reread.body.customerName === green.name,
       `${reread.status} ${JSON.stringify(reread.body && { s: reread.body.status, n: reread.body.note })}`);
+    // WhatsApp orders off for a customer (the client, 10 Dec 2026): the message is kept, not read; on again, read again.
+    let greenNow = (await owner.get('/customers?pageSize=100')).items.find((c) => c.id === green.id);
+    check('a new customer takes WhatsApp orders unless turned off', greenNow.whatsappOrders === true && greenNow.callTime === null, JSON.stringify({ w: greenNow.whatsappOrders, t: greenNow.callTime }));
+    greenNow = await owner.patch(`/customers/${green.id}`, { version: greenNow.version, whatsappOrders: false });
+    const quiet = { from: '919800000079', id: `wamid.${randomUUID()}`, text: 'Onion 4 kg please' };
+    await deliver([quiet]);
+    msg = await waitFor((await byProvider(quiet.text))?.id);
+    check('with their WhatsApp orders off, a message is kept but not read into an order', msg?.status === 'whatsapp_off' && !msg.recommendationId && /WhatsApp orders are off/.test(msg.note ?? '') && msg.customerName === green.name,
+      JSON.stringify(msg && { s: msg.status, n: msg.note }));
+    greenNow = await owner.patch(`/customers/${green.id}`, { version: greenNow.version, whatsappOrders: true });
+    reading = { is_order: true, delivery: 'tomorrow', lines: [{ product_id: onion.id, quantity: 4, said: 'Onion 4 kg' }], not_understood: [] };
+    const quietAgain = await owner.raw('POST', `/ai/whatsapp/messages/${msg?.id}/read-again`);
+    check('turned back on, "Read it again" makes it a suggestion', quietAgain.status === 200 && quietAgain.body.status === 'suggested', `${quietAgain.status} ${JSON.stringify(quietAgain.body && { s: quietAgain.body.status, n: quietAgain.body.note })}`);
     // Green Mart's new order, placed just now, for tomorrow: a call can confirm it.
     const greenOrder = await insertOrder(green.id, 'placed', at(today, 1), 25, true);
     await db.end();
@@ -385,7 +398,9 @@ const reportOf = (o, status, vars, transcript) => ({
 
     // ---- Do Not Call ----
     let annaNow = (await owner.get('/customers?pageSize=100')).items.find((c) => c.id === anna.id);
-    annaNow = await owner.patch(`/customers/${anna.id}`, { version: annaNow.version, doNotCall: true });
+    annaNow = await owner.patch(`/customers/${anna.id}`, { version: annaNow.version, doNotCall: true, callTime: '07:30' });
+    const badTime = await owner.raw('PATCH', `/customers/${anna.id}`, { version: annaNow.version, callTime: '7.30am' });
+    check('the time to call them is HH:MM, or refused in words', annaNow.callTime === '07:30' && badTime.status === 400 && /callTime must be HH:MM/.test(words(badTime)), `${annaNow.callTime} ${badTime.status} ${words(badTime)}`);
     check('a customer can be marked Do Not Call', annaNow.doNotCall === true, JSON.stringify({ dnc: annaNow.doNotCall }));
     const dncPreview = await owner.raw('POST', '/ai/calls/voice/preview', { customerId: anna.id, purpose: 'order_reminder', recommendationId: usual.id });
     const dncPlace = await owner.raw('POST', '/ai/calls/voice', { customerId: anna.id, purpose: 'follow_up', topic });
@@ -393,7 +408,7 @@ const reportOf = (o, status, vars, transcript) => ({
     check('a customer marked Do Not Call is never called', dncPreview.status === 409 && dncPlace.status === 409 && /marked Do Not Call/.test(words(dncPlace)) && seen.outbound.length === outboundCount,
       `${dncPreview.status} ${dncPlace.status} ${words(dncPlace)}`);
     calls = await owner.get('/ai/calls');
-    check('the call list shows them marked', calls.calls.some((c) => c.kind === 'order' && c.customerId === anna.id && c.doNotCall === true), JSON.stringify(calls.calls.filter((c) => c.customerId === anna.id)));
+    check('the call list shows them marked, with the time to call them', calls.calls.some((c) => c.kind === 'order' && c.customerId === anna.id && c.doNotCall === true && c.callTime === '07:30'), JSON.stringify(calls.calls.filter((c) => c.customerId === anna.id)));
 
     // The old rules still hold.
     const asked = await owner.raw('POST', '/ai/calls/voice', { customerId: sagar.id, purpose: 'order_reminder', recommendationId: rec.id });
@@ -467,7 +482,10 @@ const reportOf = (o, status, vars, transcript) => ({
       await page.getByText('Calling…').first().waitFor();
 
       await page.goto(`${BASE}/customers?open=${anna.id}`);
-      await page.getByText('Do not call', { exact: true }).first().waitFor();
+      // With AI calls off, the profile names only WhatsApp, and the time to call.
+      await page.locator('.detail').getByText('Taking their order').waitFor();
+      const taking = (await page.locator('.detail').innerText()).replace(/\s+/g, ' ');
+      check('the profile shows AI calls off: WhatsApp only, with the time to call', /Taking their order WhatsApp · call at 07:30 AM/.test(taking), taking.slice(0, 500));
       if (out) await page.screenshot({ path: path.join(out, 'rt-customer-do-not-call.png'), fullPage: true });
     } finally {
       await browser.close();

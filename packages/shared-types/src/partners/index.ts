@@ -43,6 +43,10 @@ export interface CustomerRecord {
   isWalkIn: boolean;
   /** Asked not to be called by the AI voice agent. */
   doNotCall?: boolean;
+  /** Their WhatsApp messages are read into order suggestions (AI Orders); off, kept but not read. */
+  whatsappOrders?: boolean;
+  /** When they like to be called about their order, HH:MM. */
+  callTime?: string | null;
   /** Printed as a QR (MORBEEZ:C:<token>) for the shop; the driver scans it at the door. */
   qrToken: string;
   /** Language for their statements and messages. Tax invoices stay in English. */
@@ -149,6 +153,12 @@ export interface CreateCustomerBody {
   financeChargeEnabled?: boolean;
   financeChargeRateAnnual?: number;
   financeChargeGraceDays?: number;
+  /** AI calls off: never called by the AI voice agent. */
+  doNotCall?: boolean;
+  /** Their WhatsApp messages are read into order suggestions (AI Orders); off, kept but not read. */
+  whatsappOrders?: boolean;
+  /** When they like to be called about their order, HH:MM. */
+  callTime?: string | null;
   /** Where the shop is (GPS) — both or neither; it becomes the customer's map pin. */
   latitude?: number | null;
   longitude?: number | null;
@@ -164,6 +174,10 @@ export interface UpdateCustomerBody {
   routeId?: string | null;
   /** Never called by the AI voice agent. */
   doNotCall?: boolean;
+  /** Their WhatsApp messages are read into order suggestions (AI Orders); off, kept but not read. */
+  whatsappOrders?: boolean;
+  /** When they like to be called about their order, HH:MM. */
+  callTime?: string | null;
   landmark?: string | null;
   /** Both move the shop's map pin; both null take it away; left out, it stays. */
   latitude?: number | null;

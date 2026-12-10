@@ -11,7 +11,7 @@ export interface IntegrationSettings {
   version: number;
 }
 
-export type InboundStatus = 'received' | 'suggested' | 'no_customer' | 'no_order' | 'not_text' | 'failed';
+export type InboundStatus = 'received' | 'suggested' | 'no_customer' | 'no_order' | 'not_text' | 'failed' | 'whatsapp_off';
 
 export interface InboundMessage {
   id: string;
@@ -209,18 +209,18 @@ export class ChannelsRepository {
   }
 
   /** The customer whose phone ends in the same ten digits as the sender's. */
-  async customerByPhone(client: PoolClient, phone: string): Promise<{ id: string; name: string; language: string } | null> {
+  async customerByPhone(client: PoolClient, phone: string): Promise<{ id: string; name: string; language: string; whatsappOrders: boolean } | null> {
     const digits = phone.replace(/\D/g, '');
     if (digits.length < 10) return null;
     const r = await client.query(
-      `SELECT id, name, preferred_language FROM trading_partners.customer
+      `SELECT id, name, preferred_language, whatsapp_orders FROM trading_partners.customer
         WHERE status = 'active' AND length(regexp_replace(contact->>'phone', '\\D', '', 'g')) >= 10
           AND right(regexp_replace(contact->>'phone', '\\D', '', 'g'), 10) = $1
         ORDER BY created_at LIMIT 1`,
       [digits.slice(-10)],
     );
     const c = r.rows[0];
-    return c ? { id: c.id, name: c.name, language: c.preferred_language ?? 'en' } : null;
+    return c ? { id: c.id, name: c.name, language: c.preferred_language ?? 'en', whatsappOrders: c.whatsapp_orders ?? true } : null;
   }
 
   // ---- Calls ----

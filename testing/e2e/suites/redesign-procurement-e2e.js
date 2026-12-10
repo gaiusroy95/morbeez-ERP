@@ -198,8 +198,8 @@ const pNo = (n) => `P-${String(n).padStart(5, '0')}`;
     await dialog().getByRole('option', { name: /Ramesh Patil/ }).click();
     check('the chosen farmer shows as a card with View', (await dialog().locator('.farmer-card').textContent()).includes('Nanjangud'));
     await dialog().getByLabel('Pickup time (optional)').fill('10:00');
-    await dialog().getByLabel('Driver', { exact: true }).selectOption({ label: 'Suresh Kale' });
-    await dialog().getByLabel('Vehicle', { exact: true }).selectOption({ label: 'MH12AB4521' });
+    // The client, 10 Dec 2026: no driver or vehicle here — the trip that collects it brings them.
+    check('no driver or vehicle on the form — the trip brings those', (await dialog().getByLabel('Driver', { exact: true }).count()) === 0 && (await dialog().getByLabel('Vehicle', { exact: true }).count()) === 0);
     await dialog().getByLabel('Line 1 product', { exact: true }).click();
     await dialog().locator('.picker-search').fill('Toma');
     await dialog().getByRole('option', { name: 'Tomato', exact: true }).click();
@@ -209,6 +209,7 @@ const pNo = (n) => `P-${String(n).padStart(5, '0')}`;
     const auto = await dialog().locator('.line-bag .line-hint').innerText();
     check('bags show the kilos, auto calculated', /= 420 kg/.test(auto), auto);
     await dialog().getByLabel(/Line 1 rate/).fill('21');
+    if (process.env.E2E_SCREENSHOTS) await page.screenshot({ path: require('path').join(process.env.E2E_SCREENSHOTS, 'procurement-form.png') });
     await dialog().getByLabel('Agent (optional)', { exact: true }).click();
     await dialog().locator('.picker-search').fill('Ravi Broker');
     await dialog().getByRole('button', { name: /Create new agent/ }).click();

@@ -44,6 +44,10 @@ export interface CustomerRecord {
   isWalkIn: boolean;
   /** Asked not to be called by the AI voice agent: AI Calling places no call to them. */
   doNotCall: boolean;
+  /** Their WhatsApp messages are read into order suggestions (AI Orders); off, they're kept but not read. */
+  whatsappOrders: boolean;
+  /** When they like to be called about their order, HH:MM; null when it doesn't matter. */
+  callTime: string | null;
   /** Printed as a QR (MORBEEZ:C:<token>) for the shop; the driver scans it at the door (driver app D3). */
   qrToken: string;
   status: CustomerStatus;

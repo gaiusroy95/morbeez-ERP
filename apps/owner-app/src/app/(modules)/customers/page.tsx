@@ -26,7 +26,7 @@ import { KEYS, useAction } from '@/lib/hooks/use-action';
 import { useCustomerCredit, useReceivables } from '@/lib/hooks/use-modules';
 import { useCurrency, useTenantProfile } from '@/lib/hooks/use-lookups';
 import { hasPermission, useSession } from '@/lib/hooks/use-tenant';
-import { formatDate, formatDateTime, formatMoney, formatQuantity } from '@/lib/format';
+import { clock, formatDate, formatDateTime, formatMoney, formatQuantity } from '@/lib/format';
 import {
   firstError,
   optionalText,
@@ -150,42 +150,83 @@ function EmailNotesFields({ email, notes, onChange }: { email: string; notes: st
   );
 }
 
-/** Where the customer is: the place shown under their name, the address orders go to, their usual route. */
-function PlaceFields({
-  place,
-  address,
-  routeId,
-  onChange,
-  onAddRoute,
-}: {
-  place: string;
-  address: string;
-  routeId: string;
-  onChange: (patch: { place?: string; address?: string; routeId?: string }) => void;
-  onAddRoute: (typed: string) => void;
-}) {
+/**
+ * Their route (the client, 10 Dec 2026: "In new customer add option to select route — dynamic select route and
+ * create new route"): their orders go on the trip for this route. Pick one, or type a new name to create it.
+ */
+function RouteField({ routeId, onChange, onAddRoute }: { routeId: string; onChange: (routeId: string) => void; onAddRoute: (typed: string) => void }) {
   const t = useT();
   const routes = useRoutes();
   const active = (routes.data ?? []).filter((r) => r.status === 'active' || r.id === routeId);
   return (
+    <Field label={t('Route (optional)')} hint={t('Their orders go on the trip for this route. Type a new name to create one.')} wide>
+      {(props) => (
+        <SearchSelect
+          {...props}
+          value={routeId}
+          onChange={onChange}
+          loading={routes.isPending}
+          placeholder={t('Choose a route…')}
+          searchPlaceholder={t('Search routes…')}
+          options={[{ value: '', label: t('No route') }, ...active.map((r) => ({ value: r.id, label: r.name }))]}
+          createLabel={t('Create new route')}
+          onCreate={onAddRoute}
+        />
+      )}
+    </Field>
+  );
+}
+
+/**
+ * How they give their order (the client, 10 Dec 2026: "Enable disable AI call or WhatsApp order, prefer time —
+ * to which time need to call"). AI calls off: the AI agent never rings them. WhatsApp orders off: their messages
+ * are kept but not read into an order. Call at: AI Calling lists them in that order.
+ */
+function OrderContactFields({
+  aiCalls,
+  whatsappOrders,
+  callTime,
+  onChange,
+}: {
+  aiCalls: boolean;
+  whatsappOrders: boolean;
+  callTime: string;
+  onChange: (patch: { aiCalls?: boolean; whatsappOrders?: boolean; callTime?: string }) => void;
+}) {
+  const t = useT();
+  return (
+    <fieldset className="form-wide order-contact">
+      <legend>{t('Taking their order')}</legend>
+      <label className="check-row">
+        <input type="checkbox" checked={aiCalls} onChange={(e) => onChange({ aiCalls: e.target.checked })} />
+        <span>{t('AI call — the AI agent may call them for their order')}</span>
+      </label>
+      <label className="check-row">
+        <input type="checkbox" checked={whatsappOrders} onChange={(e) => onChange({ whatsappOrders: e.target.checked })} />
+        <span>{t('WhatsApp orders — read their WhatsApp messages as orders')}</span>
+      </label>
+      <Field label={t('Call at (optional)')} hint={t('The time they like to be called about their order')}>
+        {(props) => <input {...props} type="time" value={callTime} onChange={(e) => onChange({ callTime: e.target.value })} />}
+      </Field>
+    </fieldset>
+  );
+}
+
+/** Where the customer is: the place shown under their name, the address orders go to. */
+function PlaceFields({
+  place,
+  address,
+  onChange,
+}: {
+  place: string;
+  address: string;
+  onChange: (patch: { place?: string; address?: string }) => void;
+}) {
+  const t = useT();
+  return (
     <>
       <Field label={t('Village / town (optional)')}>
         {(props) => <input {...props} maxLength={120} value={place} onChange={(e) => onChange({ place: e.target.value })} />}
-      </Field>
-      <Field label={t('Usual route (optional)')}>
-        {(props) => (
-          <SearchSelect
-            {...props}
-            value={routeId}
-            onChange={(id) => onChange({ routeId: id })}
-            loading={routes.isPending}
-            placeholder={t('Choose a route…')}
-            searchPlaceholder={t('Search routes…')}
-            options={[{ value: '', label: t('No route') }, ...active.map((r) => ({ value: r.id, label: r.name }))]}
-            createLabel={t('Create new route')}
-            onCreate={onAddRoute}
-          />
-        )}
       </Field>
       <Field label={t('Delivery address (optional)')} hint={t('Orders are delivered here unless the order says otherwise')} wide>
         {(props) => <input {...props} maxLength={300} value={address} onChange={(e) => onChange({ address: e.target.value })} />}
@@ -247,6 +288,9 @@ function NewCustomerDialog({ onClose, onCreated }: { onClose: () => void; onCrea
     place: '',
     address: '',
     routeId: '',
+    aiCalls: true,
+    whatsappOrders: true,
+    callTime: '',
     charge: false,
     rate: '18',
     grace: '0',
@@ -330,6 +374,9 @@ function NewCustomerDialog({ onClose, onCreated }: { onClose: () => void; onCrea
       place: optionalText(form.place) ?? null,
       address: optionalText(form.address) ?? null,
       routeId: form.routeId || null,
+      doNotCall: !form.aiCalls,
+      whatsappOrders: form.whatsappOrders,
+      callTime: form.callTime || null,
       landmark: optionalText(form.landmark) ?? null,
       ...(at && { latitude: at.latitude, longitude: at.longitude }),
     } });
@@ -349,8 +396,10 @@ function NewCustomerDialog({ onClose, onCreated }: { onClose: () => void; onCrea
         {(props) => <input {...props} value={form.name} onChange={(e) => set({ name: e.target.value })} />}
       </Field>
       <WhoFields person={form.person} phone={form.phone} onChange={set} />
+      <RouteField routeId={form.routeId} onChange={(routeId) => set({ routeId })} onAddRoute={setAddingRoute} />
       <ShopFields location={form.location} landmark={form.landmark} photo={form.photo} onChange={set} />
-      <PlaceFields place={form.place} address={form.address} routeId={form.routeId} onChange={set} onAddRoute={setAddingRoute} />
+      <PlaceFields place={form.place} address={form.address} onChange={set} />
+      <OrderContactFields aiCalls={form.aiCalls} whatsappOrders={form.whatsappOrders} callTime={form.callTime} onChange={set} />
       <EmailNotesFields email={form.email} notes={form.notes} onChange={set} />
       <Field label={`Credit limit (${currency})`} hint={t('0 means cash only — no confirmed orders on credit')}>
         {(props) => (
@@ -376,6 +425,13 @@ function NewCustomerDialog({ onClose, onCreated }: { onClose: () => void; onCrea
       )}
     </>
   );
+}
+
+/** How they give their order, as the profile shows it: "AI call · WhatsApp · call at 07:30 AM". */
+function orderContactText(c: CustomerRecord, t: (s: string, v?: Record<string, string>) => string): string {
+  const ways = [...(c.doNotCall ? [] : [t('AI call')]), ...(c.whatsappOrders === false ? [] : [t('WhatsApp')])];
+  const at = clock(c.callTime ?? null);
+  return [ways.length ? ways.join(' · ') : t('No AI call or WhatsApp orders'), ...(at ? [t('call at {time}', { time: at })] : [])].join(' · ');
 }
 
 /** The pin as the location field shows it. */
@@ -407,7 +463,9 @@ function EditCustomerDialog({
     place: customer.place ?? '',
     address: customer.address ?? '',
     routeId: customer.routeId ?? '',
-    doNotCall: customer.doNotCall ?? false,
+    aiCalls: !(customer.doNotCall ?? false),
+    whatsappOrders: customer.whatsappOrders ?? true,
+    callTime: customer.callTime ?? '',
   });
   const [problem, setProblem] = useState<string | null>(null);
   const [addingRoute, setAddingRoute] = useState<string | null>(null);
@@ -456,7 +514,9 @@ function EditCustomerDialog({
       place: optionalText(form.place) ?? null,
       address: optionalText(form.address) ?? null,
       routeId: form.routeId || null,
-      doNotCall: form.doNotCall,
+      doNotCall: !form.aiCalls,
+      whatsappOrders: form.whatsappOrders,
+      callTime: form.callTime || null,
       landmark: optionalText(form.landmark) ?? null,
       ...(moved && (at ? { latitude: at.latitude, longitude: at.longitude } : { latitude: null, longitude: null })),
     });
@@ -476,14 +536,12 @@ function EditCustomerDialog({
         {(props) => <input {...props} value={form.name} onChange={(e) => set({ name: e.target.value })} />}
       </Field>
       <WhoFields person={form.person} phone={form.phone} onChange={set} />
+      <RouteField routeId={form.routeId} onChange={(routeId) => set({ routeId })} onAddRoute={setAddingRoute} />
       <ShopFields customer={customer} location={form.location} landmark={form.landmark} photo={form.photo} onChange={set} />
-      <PlaceFields place={form.place} address={form.address} routeId={form.routeId} onChange={set} onAddRoute={setAddingRoute} />
+      <PlaceFields place={form.place} address={form.address} onChange={set} />
+      <OrderContactFields aiCalls={form.aiCalls} whatsappOrders={form.whatsappOrders} callTime={form.callTime} onChange={set} />
       <EmailNotesFields email={form.email} notes={form.notes} onChange={set} />
       <LanguageField value={form.language} onChange={(language) => set({ language })} />
-      <label className="check-row" style={{ gridColumn: '1 / -1' }}>
-        <input type="checkbox" checked={form.doNotCall} onChange={(e) => set({ doNotCall: e.target.checked })} />
-        <span>{t('Do not call — the AI agent never calls this customer')}</span>
-      </label>
       </FormDialog>
       {addingRoute !== null && (
         <QuickAddRoute
@@ -736,7 +794,7 @@ function CustomerProfilePanel({ id, onClose }: { id: string; onClose: () => void
               ['Route', routeName ?? '—'],
               ['Email', c.contact.email ?? '—'],
               ['Language', languageName(c.preferredLanguage)],
-              ...(c.doNotCall ? ([['AI calls', t('Do not call')]] as [string, string][]) : []),
+              ['Taking their order', orderContactText(c, t)],
               ...(money ?([['On-time payments', money.onTimePct === null ? '—' : `${money.onTimePct}%`]] as [string, string][]) : []),
               ...(money ? ([['Opening balance', <OpeningBalanceLine key="ob" opening={money.openingBalance} currency={currency} />]] as [string, React.ReactNode][]) : []),
             ]}

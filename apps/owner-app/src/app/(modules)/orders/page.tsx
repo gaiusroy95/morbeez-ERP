@@ -22,10 +22,8 @@ import { apiGet, apiSend } from '@/lib/api/client';
 import { KEYS, useAction } from '@/lib/hooks/use-action';
 import { useCustomerCredit, useOrder } from '@/lib/hooks/use-modules';
 import {
-  useActiveCustomers,
-  useActiveDrivers,
-  useActiveProducts,
-  useActiveVehicles,
+  useActiveCustomers,
+  useActiveProducts,
   useCurrency,
   useCustomerName,
   useEmployeeName,
@@ -35,7 +33,7 @@ import {
   useVehicleName,
 } from '@/lib/hooks/use-lookups';
 import { hasPermission, useSession } from '@/lib/hooks/use-tenant';
-import { QuickAddCustomer, QuickAddProduct, QuickAddRoute, useCanAdd } from '@/components/forms/QuickAdd';
+import { QuickAddCustomer, QuickAddProduct, useCanAdd } from '@/components/forms/QuickAdd';
 import { SearchSelect } from '@/components/forms/SearchSelect';
 import { clock, formatDate, formatDateTime, formatMoney, formatQuantity, todayIn } from '@/lib/format';
 import { optionalText } from '@/lib/parse';
@@ -86,12 +84,17 @@ function CreditHint({ customerId }: { customerId: string }) {
 }
 
 /**
- * "Create Delivery Order" (client design V1.1, screen 6): customer (with a
- * card and View), route, delivery date and time, driver and vehicle,
- * products, the delivery address ("Use Default" = the customer's own), a
- * credit term, notes. "Save Order" confirms it straight away when the
- * customer's credit and the stock allow; otherwise it's saved to confirm
- * later, and the reason is shown.
+ * "Create Delivery Order": the customer and what they want — the client,
+ * 10 Dec 2026: "just enter the customer quantity of products. Other details
+ * are kept in the background … The route is fixed. The driver and vehicle
+ * are assigned and delegated in the trips menu … driver vehicle may change
+ * even last minute." So: the customer (with a card and View), their usual
+ * route (fixed — set on the customer), the delivery day (today unless
+ * changed) and the products, each rate starting at the last price. Time,
+ * credit term, address and notes wait under "More details". No driver or
+ * vehicle: a trip brings those. "Save Order" confirms it straight away when
+ * the customer's credit and the stock allow; otherwise it's saved to
+ * confirm later, and the reason is shown.
  */
 function NewOrderDialog({
   onClose,
@@ -106,8 +109,6 @@ function NewOrderDialog({
   const t = useT();
   const customers = useActiveCustomers();
   const products = useActiveProducts();
-  const drivers = useActiveDrivers();
-  const vehicles = useActiveVehicles();
   const routes = useRoutes();
   const currency = useCurrency();
   const timeZone = useTenantProfile().data?.timezone ?? 'Asia/Kolkata';
@@ -115,11 +116,8 @@ function NewOrderDialog({
   const mayExtendCredit = hasPermission(session, 'customers:credit');
   const [form, setForm] = useState({
     customerId: initialCustomerId,
-    routeId: '',
     date: todayIn(timeZone),
     time: '',
-    driverId: '',
-    vehicleId: '',
     address: '',
     creditTerm: '',
     notes: '',
@@ -127,18 +125,19 @@ function NewOrderDialog({
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
   const [addingCustomer, setAddingCustomer] = useState<string | null>(null);
   const canAddCustomer = useCanAdd('customers');
-  const [addingRoute, setAddingRoute] = useState<string | null>(null);
   const [addingProduct, setAddingProduct] = useState<{ lineKey: number; name: string } | null>(null);
   const canAddProduct = useCanAdd('products');
   const [lines, setLines] = useState<LineDraft[]>(() => [emptyLine()]);
   const [problem, setProblem] = useState<string | null>(null);
   const customer = customers.records.find((c) => c.id === form.customerId);
-  // Opened for a customer: their route and address once the list has loaded.
+  // Opened for a customer: their address once the list has loaded.
   const [prefilled, setPrefilled] = useState(!initialCustomerId);
   if (!prefilled && customer) {
     setPrefilled(true);
-    setForm((f) => ({ ...f, routeId: f.routeId || customer.routeId || '', address: f.address || customer.address || '' }));
+    setForm((f) => ({ ...f, address: f.address || customer.address || '' }));
   }
+  // The route is the customer's own, fixed (set on the customer); never chosen per order.
+  const route = customer?.routeId ? (routes.data ?? []).find((r) => r.id === customer.routeId) : undefined;
   // The last actual price for this customer and each chosen product (client Q&A, pricing).
   const productIds = [...new Set(lines.map((l) => l.productId).filter(Boolean))].sort();
   const suggestions = useQuery({
@@ -149,7 +148,6 @@ function NewOrderDialog({
   });
   const hints = useMemo(() => new Map((suggestions.data ?? []).map((s) => [s.productId, s])), [suggestions.data]);
   const create = useAction((body: CreateOrderBody) => apiSend<CreatedOrder>('POST', 'orders', body), ORDER_EFFECTS, onCreated);
-  const activeRoutes = (routes.data ?? []).filter((r) => r.status === 'active');
   const usualTerm = customer?.paymentTermsDays ?? 0;
   // Longer than the customer's usual terms is extending credit (customers:credit).
   const terms = CREDIT_TERMS.filter((d) => d !== usualTerm && (mayExtendCredit || d < usualTerm));
@@ -157,8 +155,7 @@ function NewOrderDialog({
   const chooseCustomer = (c: CustomerRecord | undefined) =>
     set({
       customerId: c?.id ?? '',
-      // The customer's own route and address, unless something was already chosen.
-      routeId: form.routeId || c?.routeId || '',
+      // The customer's own address, unless one was already typed.
       address: form.address || c?.address || '',
       creditTerm: '',
     });
@@ -166,17 +163,14 @@ function NewOrderDialog({
   const submit = () => {
     if (!form.customerId) return setProblem(t('Choose the customer.'));
     if (!form.date) return setProblem(t('Choose the delivery date.'));
-    if (!form.driverId || !form.vehicleId) return setProblem(t('Choose the driver and the vehicle.'));
     const parsed = parseLines(lines, true, products.records);
     if (!parsed.ok) return setProblem(parsed.error);
     setProblem(null);
     create.mutate({
       customerId: form.customerId,
-      routeId: form.routeId || undefined,
+      routeId: customer?.routeId || undefined,
       deliveryDate: form.date,
       deliveryTime: form.time || undefined,
-      driverEmployeeId: form.driverId,
-      vehicleId: form.vehicleId,
       deliveryAddress: optionalText(form.address),
       creditTermDays: form.creditTerm === '' ? undefined : Number(form.creditTerm),
       notes: optionalText(form.notes),
@@ -232,24 +226,30 @@ function NewOrderDialog({
           </div>
         )}
         {form.customerId && <CreditHint customerId={form.customerId} />}
-        <Field label={t('Route')}>
-          {(props) => (
-            <SearchSelect
-              {...props}
-              value={form.routeId}
-              onChange={(routeId) => set({ routeId })}
-              loading={routes.isPending}
-              placeholder={t('Choose a route…')}
-              searchPlaceholder={t('Search routes…')}
-              options={[{ value: '', label: t('No route') }, ...activeRoutes.map((r) => ({ value: r.id, label: r.name }))]}
-              createLabel={t('Create new route')}
-              onCreate={(typed) => setAddingRoute(typed)}
-            />
-          )}
-        </Field>
+        {customer && (
+          <p className="action-note form-wide order-route" data-tone="info">
+            <strong>{t('Route')}:</strong>{' '}
+            {route ? route.name : t('No usual route — set it on the customer, and the trip for that route will pick this order up.')}
+          </p>
+        )}
         <Field label={t('Delivery Date')}>
           {(props) => <input {...props} type="date" value={form.date} onChange={(e) => set({ date: e.target.value })} />}
         </Field>
+        <p className="form-section-title form-wide">{t('Products')}</p>
+        <LinesEditor
+          lines={lines}
+          onChange={setLines}
+          products={products.records}
+          onAddProduct={canAddProduct ? (lineKey, name) => setAddingProduct({ lineKey, name }) : undefined}
+          currency={currency}
+          priceLabel={t('Rate (₹/kg)')}
+          priceOptional
+          hints={form.customerId ? hints : undefined}
+        />
+        <p className="muted form-wide order-trip-note">{t('The driver and vehicle come from the trip it goes on (Trips) — they can change up to the last minute.')}</p>
+        <details className="form-more form-wide">
+          <summary>{t('More details (optional)')}</summary>
+          <div className="form-more-body">
         <Field label={t('Delivery time (optional)')}>
           {(props) => <input {...props} type="time" value={form.time} onChange={(e) => set({ time: e.target.value })} />}
         </Field>
@@ -267,41 +267,6 @@ function NewOrderDialog({
             </select>
           )}
         </Field>
-        <Field label={t('Driver')}>
-          {(props) => (
-            <select {...props} value={form.driverId} onChange={(e) => set({ driverId: e.target.value })}>
-              <option value="">{drivers.isPending ? t('Loading…') : t('Choose a driver…')}</option>
-              {drivers.records.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
-        <Field label={t('Vehicle')}>
-          {(props) => (
-            <select {...props} value={form.vehicleId} onChange={(e) => set({ vehicleId: e.target.value })}>
-              <option value="">{vehicles.isPending ? t('Loading…') : t('Choose a vehicle…')}</option>
-              {vehicles.records.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.registrationNumber}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
-        <p className="form-section-title form-wide">{t('Products')}</p>
-        <LinesEditor
-          lines={lines}
-          onChange={setLines}
-          products={products.records}
-          onAddProduct={canAddProduct ? (lineKey, name) => setAddingProduct({ lineKey, name }) : undefined}
-          currency={currency}
-          priceLabel={t('Rate (₹/kg)')}
-          priceOptional
-          hints={form.customerId ? hints : undefined}
-        />
         <div className="field" data-wide>
           <div className="field-label-row">
             <label htmlFor="delivery-address">{t('Delivery Address')}</label>
@@ -326,6 +291,8 @@ function NewOrderDialog({
         <Field label={t('Notes (optional)')} wide>
           {(props) => <textarea {...props} maxLength={500} placeholder={t('Enter notes…')} value={form.notes} onChange={(e) => set({ notes: e.target.value })} />}
         </Field>
+          </div>
+        </details>
       </FormDialog>
       {addingProduct && (
         <QuickAddProduct
@@ -344,16 +311,6 @@ function NewOrderDialog({
           onAdded={(c) => {
             chooseCustomer(c);
             setAddingCustomer(null);
-          }}
-        />
-      )}
-      {addingRoute !== null && (
-        <QuickAddRoute
-          initialName={addingRoute}
-          onClose={() => setAddingRoute(null)}
-          onAdded={(route) => {
-            set({ routeId: route.id });
-            setAddingRoute(null);
           }}
         />
       )}

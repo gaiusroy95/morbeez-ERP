@@ -456,6 +456,10 @@ export class AiService {
         const about = `${formatOrderNumber(o.number)}${o.delivery_date ? ` for ${o.delivery_date}` : ''}`;
         if (c) calls.push({ kind: 'new_order', customerId: o.customer_id, ...c, amount: o.total, dueDate: null, overdueDays: null, recommendationId: null, orderId: o.order_id, about });
       }
+      // Within each kind, those with a time to be called come first, earliest first (the customer's "Call at").
+      const order = (c: CallItem) => c.callTime ?? '99:99';
+      const kinds = ['payment', 'order', 'quantity', 'new_order'];
+      calls.sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind) || order(a).localeCompare(order(b)));
       return { voice, date: books.today, calls };
     });
   }

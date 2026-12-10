@@ -35,6 +35,8 @@ const customer: CustomerRecord = {
   billToBill: false,
   isWalkIn: false,
   doNotCall: false,
+  whatsappOrders: true,
+  callTime: null,
   qrToken: 'QR0000000000TEST',
   status: 'active',
   version: 1,

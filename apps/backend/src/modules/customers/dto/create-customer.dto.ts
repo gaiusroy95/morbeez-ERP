@@ -9,6 +9,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
   Max,
   Min,
   MinLength,
@@ -82,6 +83,21 @@ export class CreateCustomerDto {
   @Min(0)
   @Max(90)
   financeChargeGraceDays?: number;
+
+  @ApiPropertyOptional({ description: 'Never called by the AI voice agent (AI calls off)' })
+  @IsOptional()
+  @IsBoolean()
+  doNotCall?: boolean;
+
+  @ApiPropertyOptional({ description: 'Their WhatsApp messages are read into order suggestions; default on' })
+  @IsOptional()
+  @IsBoolean()
+  whatsappOrders?: boolean;
+
+  @ApiPropertyOptional({ description: 'When they like to be called, HH:MM', nullable: true, example: '07:30' })
+  @IsOptional()
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'callTime must be HH:MM' })
+  callTime?: string | null;
 
   @ApiPropertyOptional({ description: 'How a driver finds the shop ("opposite the bus stand")', nullable: true })
   @IsOptional()

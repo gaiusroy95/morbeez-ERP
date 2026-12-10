@@ -185,7 +185,8 @@ const rupees = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
     await page.waitForURL(/\/orders/);
     await page.waitForSelector('dialog[open] .farmer-card', { timeout: 15000 });
     const prefilled = (await page.locator('dialog[open] .farmer-card').textContent()) ?? '';
-    const prefillRoute = (await page.locator('dialog[open]').getByLabel('Route', { exact: true }).textContent()) ?? '';
+    const prefillRoute = (await page.locator('dialog[open] .order-route').textContent()) ?? '';
+    await page.locator('dialog[open]').getByText('More details (optional)').click();
     check('"New Order" opens the order form with them, their route and address', /Kaveri Hotel/.test(prefilled) && /Mysuru Ring Road/.test(prefillRoute) && (await page.locator('dialog[open]').getByLabel('Delivery Address').inputValue()) === 'Near Mysuru Palace', `${prefilled} | ${prefillRoute}`);
     await page.keyboard.press('Escape');
 

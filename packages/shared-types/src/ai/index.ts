@@ -150,6 +150,8 @@ export interface CallItem {
   place: string | null;
   /** Asked not to be called by the AI agent. */
   doNotCall: boolean;
+  /** When they like to be called, HH:MM (the customer's "Call at"); the list is in this order. */
+  callTime: string | null;
   amount: string | null;
   dueDate: IsoDate | null;
   overdueDays: number | null;
@@ -191,7 +193,8 @@ export interface IntegrationsStatus {
   settings: IntegrationSettings;
 }
 
-export type InboundStatus = 'received' | 'suggested' | 'no_customer' | 'no_order' | 'not_text' | 'failed';
+/** whatsapp_off: the customer's WhatsApp orders are turned off, so it wasn't read into an order. */
+export type InboundStatus = 'received' | 'suggested' | 'no_customer' | 'no_order' | 'not_text' | 'failed' | 'whatsapp_off';
 
 /** GET ai/whatsapp/messages — a message a customer sent, and what came of it. */
 export interface InboundMessage {

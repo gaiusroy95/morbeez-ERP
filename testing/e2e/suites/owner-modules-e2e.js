@@ -131,12 +131,10 @@ async function api(token, method, p, body) {
     // ---------------- Procurement ----------------
     await page.goto(`${BASE}/procurement`);
     await page.waitForSelector('.list-screen');
-    await step('PO: create with two lines, driver and vehicle', async () => {
+    await step('PO: create with two lines — no driver or vehicle (the trip brings them)', async () => {
       await page.getByRole('button', { name: 'Create Procurement' }).click();
       await pick('Farmer', 'Ramesh Patil');
       await fill('Pickup time (optional)', '09:30');
-      await choose('Driver', 'Suresh Kale');
-      await choose('Vehicle', 'MH12AB4521');
       await pick('Line 1 product', 'Tomato');
       await dialog().getByLabel(/Line 1 quantity/).fill('100');
       await dialog().getByLabel(/Line 1 rate/).fill('20');
@@ -152,7 +150,7 @@ async function api(token, method, p, body) {
       await page.waitForFunction(() => /Awaiting produce/.test(document.querySelector('.detail')?.textContent ?? ''));
       await page.waitForFunction(() => /Scheduled/.test(document.querySelector('.detail .plain-list')?.textContent ?? ''));
       const card = (await page.locator('.list-card').first().textContent()).replace(/\s+/g, ' ');
-      if (!/P-\d{5}/.test(card) || !/Ramesh Patil/.test(card) || !/09:30 AM/.test(card) || !/Suresh Kale/.test(card) || !/MH12AB4521/.test(card)) {
+      if (!/P-\d{5}/.test(card) || !/Ramesh Patil/.test(card) || !/09:30 AM/.test(card) || /Suresh Kale|MH12AB4521/.test(card)) {
         throw new Error(`card: ${card}`);
       }
       return card;
@@ -201,8 +199,6 @@ async function api(token, method, p, body) {
     await step('PO over ₹50,000: approval requested, approved, finalized', async () => {
       await page.getByRole('button', { name: 'Create Procurement' }).click();
       await pick('Farmer', 'Lakshmi Devi');
-      await choose('Driver', 'Suresh Kale');
-      await choose('Vehicle', 'MH12AB4521');
       await pick('Line 1 product', 'Tomato');
       await dialog().getByLabel(/Line 1 quantity/).fill('3000');
       await dialog().getByLabel(/Line 1 rate/).fill('20');
@@ -264,9 +260,7 @@ async function api(token, method, p, body) {
       await page.getByRole('button', { name: 'Create Delivery Order' }).click();
       await pick('Customer', 'Hotel Sagar');
       await page.waitForFunction(() => /Credit available/.test(document.querySelector('dialog[open]').textContent));
-      const credit = (await dialog().locator('.action-note').textContent()).replace(/\s+/g, ' ');
-      await choose('Driver', 'Suresh Kale');
-      await choose('Vehicle', 'MH12AB4521');
+      const credit = (await dialog().locator('.action-note', { hasText: 'Credit available' }).textContent()).replace(/\s+/g, ' ');
       await pick('Line 1 product', 'Tomato');
       await dialog().getByLabel(/Line 1 quantity/).fill('50');
       await dialog().getByRole('button', { name: 'Add a line' }).click();
@@ -282,7 +276,7 @@ async function api(token, method, p, body) {
     await step('order: saving confirms it and reserves stock (stock is in, credit allows)', async () => {
       await page.waitForFunction(() => /Confirmed/.test(document.querySelector('.detail .key-values')?.textContent ?? ''));
       const card = (await page.locator('.list-card', { hasText: 'Hotel Sagar' }).first().textContent()).replace(/\s+/g, ' ');
-      if (!/D-\d{5}/.test(card) || !/Suresh Kale/.test(card) || !/MH12AB4521/.test(card) || !/Pending/.test(card)) throw new Error(card);
+      if (!/D-\d{5}/.test(card) || /Suresh Kale|MH12AB4521/.test(card) || !/Pending/.test(card)) throw new Error(card);
       return card;
     });
     await page.screenshot({ path: path.join(OUT, 'e2e-4-orders.png'), fullPage: true });

@@ -105,8 +105,6 @@ function NewPurchaseOrderDialog({
   const t = useT();
   const farmers = useActiveFarmers();
   const products = useActiveProducts();
-  const drivers = useActiveDrivers();
-  const vehicles = useActiveVehicles();
   const agents = useAgents();
   const currency = useCurrency();
   const timeZone = useTenantProfile().data?.timezone ?? 'Asia/Kolkata';
@@ -114,8 +112,6 @@ function NewPurchaseOrderDialog({
     farmerId: initialFarmerId,
     date: todayIn(timeZone),
     time: '',
-    driverId: '',
-    vehicleId: '',
     agentId: '',
     commission: '',
     notes: '',
@@ -139,7 +135,6 @@ function NewPurchaseOrderDialog({
   const submit = () => {
     if (!form.farmerId) return setProblem(t('Choose the farmer.'));
     if (!form.date) return setProblem(t('Choose the pickup date.'));
-    if (!form.driverId || !form.vehicleId) return setProblem(t('Choose the driver and the vehicle.'));
     const parsed = parseLines(lines, false, products.records);
     if (!parsed.ok) return setProblem(parsed.error);
     let commission: number | undefined;
@@ -153,8 +148,6 @@ function NewPurchaseOrderDialog({
       farmerId: form.farmerId,
       pickupDate: form.date,
       pickupTime: form.time || undefined,
-      driverEmployeeId: form.driverId,
-      vehicleId: form.vehicleId,
       agentId: form.agentId || undefined,
       commissionPerKg: commission,
       notes: optionalText(form.notes),
@@ -216,30 +209,7 @@ function NewPurchaseOrderDialog({
         <Field label={t('Pickup time (optional)')}>
           {(props) => <input {...props} type="time" value={form.time} onChange={(e) => set({ time: e.target.value })} />}
         </Field>
-        <Field label={t('Driver')}>
-          {(props) => (
-            <select {...props} value={form.driverId} onChange={(e) => set({ driverId: e.target.value })}>
-              <option value="">{drivers.isPending ? t('Loading…') : t('Choose a driver…')}</option>
-              {drivers.records.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
-        <Field label={t('Vehicle')}>
-          {(props) => (
-            <select {...props} value={form.vehicleId} onChange={(e) => set({ vehicleId: e.target.value })}>
-              <option value="">{vehicles.isPending ? t('Loading…') : t('Choose a vehicle…')}</option>
-              {vehicles.records.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.registrationNumber}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
+        <p className="muted form-wide order-trip-note">{t('The driver and vehicle come from the trip that collects it (Trips) — they can change up to the last minute.')}</p>
         <p className="form-section-title form-wide">{t('Products')}</p>
         <LinesEditor
           lines={lines}
@@ -444,41 +414,26 @@ function ConfirmPurchaseOrderDialog({ po, onClose }: { po: PurchaseOrderRecord; 
 }
 
 function SchedulePickupDialog({ po, onClose }: { po: PurchaseOrderRecord; onClose: () => void }) {
-  const [form, setForm] = useState({ vehicleId: '', driverId: '', at: '' });
+  const [at, setAt] = useState('');
   const schedule = useAction(
     (body: SchedulePickupBody) => apiSend<PickupRecord>('POST', `procurement/purchase-orders/${po.id}/pickups`, body),
     [...PO_EFFECTS, KEYS.logistics],
     onClose,
   );
+  // No driver or vehicle here (the client, 10 Dec 2026): the trip the pickup goes on brings them.
   return (
     <FormDialog
       title="Schedule a pickup"
-      description={<p>A pickup can then be added to a trip as one of its stops (Trips).</p>}
+      description={<p>Add it to a trip as one of its stops (Trips) — the trip brings the driver and vehicle.</p>}
       submitLabel="Schedule"
       pending={schedule.isPending}
       error={schedule.error}
       onClose={onClose}
-      onSubmit={() =>
-        schedule.mutate({
-          vehicleId: form.vehicleId || undefined,
-          driverEmployeeId: form.driverId || undefined,
-          scheduledAt: localDateTimeToIso(form.at),
-        })
-      }
+      onSubmit={() => schedule.mutate({ scheduledAt: localDateTimeToIso(at) })}
     >
       <Field label="When (optional)" wide>
-        {(props) => (
-          <input {...props} type="datetime-local" value={form.at} onChange={(e) => setForm({ ...form, at: e.target.value })} />
-        )}
+        {(props) => <input {...props} type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} />}
       </Field>
-      <VehicleAndDriverFields
-        vehicleId={form.vehicleId}
-        driverId={form.driverId}
-        optional
-        onChange={(patch) =>
-          setForm({ ...form, vehicleId: patch.vehicleId ?? form.vehicleId, driverId: patch.driverId ?? form.driverId })
-        }
-      />
     </FormDialog>
   );
 }

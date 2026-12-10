@@ -15,7 +15,7 @@ import { KEYS, useAction } from '@/lib/hooks/use-action';
 import { useAiCalls, useVoiceCalls } from '@/lib/hooks/use-ai';
 import { useActiveCustomers, useCurrency, useTenantProfile } from '@/lib/hooks/use-lookups';
 import { hasPermission, useSession } from '@/lib/hooks/use-tenant';
-import { formatDate, formatMoney } from '@/lib/format';
+import { clock, formatDate, formatMoney } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 
 const SECTIONS: { kind: CallItem['kind']; title: string; empty: string }[] = [
@@ -222,6 +222,7 @@ function CallRow({ c, currency, onCall }: { c: CallItem; currency: string; onCal
           <Link href={`/customers?open=${c.customerId}`}>{c.name}</Link>
         </strong>
         {c.place && <span className="muted"> · {c.place}</span>}
+        {c.callTime && <span className="call-at"> · {t('Call at {time}', { time: clock(c.callTime) ?? '' })}</span>}
         <p className="call-why">{why}</p>
         {!c.phone && <p className="muted">{t('No phone number on their profile.')}</p>}
       </div>

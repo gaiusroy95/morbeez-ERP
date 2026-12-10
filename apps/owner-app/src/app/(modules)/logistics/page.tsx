@@ -162,11 +162,18 @@ function AddDeliveryDialog({ trip, onClose }: { trip: TripRecord; onClose: () =>
     TRIP_EFFECTS,
     onClose,
   );
-  // Orders planned for this trip's day with its driver or vehicle come first.
+  // Orders for this trip's day on its route come first — an order carries its
+  // customer's route, not a driver (the client, 10 Dec 2026: the trip brings
+  // the driver and vehicle). Older orders that named a driver or vehicle still match by them.
   const all = orders.data?.items ?? [];
   const tripDay = trip.plannedDate?.slice(0, 10) ?? null;
   const planned = all.filter(
-    (o) => tripDay !== null && o.deliveryDate === tripDay && (o.plannedDriverId === trip.driverEmployeeId || o.plannedVehicleId === trip.vehicleId),
+    (o) =>
+      tripDay !== null &&
+      o.deliveryDate === tripDay &&
+      ((!!trip.routeId && o.routeId === trip.routeId) ||
+        (!!o.plannedDriverId && o.plannedDriverId === trip.driverEmployeeId) ||
+        (!!o.plannedVehicleId && o.plannedVehicleId === trip.vehicleId)),
   );
   const others = all.filter((o) => !planned.includes(o));
   const option = (o: OrderRecord) => (

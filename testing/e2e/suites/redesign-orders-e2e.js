@@ -187,7 +187,12 @@ const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 864000
     await dialog().locator('.picker-search').fill('Sagar');
     await dialog().getByRole('option', { name: /Hotel Sagar/ }).click();
     check('the chosen customer shows as a card with View', /Mysuru/.test(await dialog().locator('.farmer-card').textContent()));
-    check("their usual route is filled in", /Mysuru North/.test(await dialog().getByLabel('Route', { exact: true }).textContent()));
+    // The client, 10 Dec 2026: customer and quantities; the route is the customer's, fixed; no driver or vehicle here.
+    check("their route is shown, fixed — the customer's own", /Route:\s*Mysuru North/.test(await dialog().locator('.order-route').textContent()));
+    check('no route picker, and no driver or vehicle — the trip brings those', (await dialog().getByLabel('Route', { exact: true }).count()) === 0 && (await dialog().getByLabel('Driver', { exact: true }).count()) === 0 && (await dialog().getByLabel('Vehicle', { exact: true }).count()) === 0);
+    check('time, credit term, address and notes wait under More details', !(await dialog().getByLabel('Delivery Address').isVisible()));
+    if (process.env.E2E_SCREENSHOTS) await page.screenshot({ path: require('path').join(process.env.E2E_SCREENSHOTS, 'delivery-order-form.png') });
+    await dialog().getByText('More details (optional)').click();
     const address = dialog().getByLabel('Delivery Address');
     check('…and their address', (await address.inputValue()) === 'Near Mysuru Bus Stand');
     await address.fill('Somewhere else');
@@ -196,35 +201,27 @@ const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 864000
     const terms = await dialog().getByLabel('Credit Term').locator('option').allInnerTexts();
     check("the credit term starts at the customer's usual terms", /Usual \(15 days\)/.test(terms[0]), terms.join(' | '));
     await dialog().getByLabel('Credit Term').selectOption({ label: '7 days' });
-    // A new route from inside the form.
-    await dialog().getByLabel('Route', { exact: true }).click();
-    await dialog().locator('.picker-search').fill('Hunsur Road');
-    await dialog().getByRole('button', { name: /Create new route/ }).click();
-    await page.locator('dialog[open]').last().getByRole('button', { name: 'Add route' }).click();
-    await page.waitForFunction(() => document.querySelectorAll('dialog[open]').length === 1);
-    check('a new route is added and chosen', /Hunsur Road/.test(await dialog().getByLabel('Route', { exact: true }).textContent()));
     await dialog().getByLabel('Delivery time (optional)').fill('11:30');
-    await dialog().getByLabel('Driver', { exact: true }).selectOption({ label: 'Suresh Kale' });
-    await dialog().getByLabel('Vehicle', { exact: true }).selectOption({ label: 'MH12AB4521' });
     await dialog().getByLabel('Line 1 product', { exact: true }).click();
     await dialog().locator('.picker-search').fill('Toma');
     await dialog().getByRole('option', { name: 'Tomato', exact: true }).click();
     await dialog().getByLabel(/Line 1 quantity/).fill('5');
     await dialog().getByLabel(/Line 1 rate/).fill('33');
     await dialog().getByLabel('Notes (optional)').fill('Call on arrival');
+    if (process.env.E2E_SCREENSHOTS) await page.screenshot({ path: require('path').join(process.env.E2E_SCREENSHOTS, 'delivery-order-more.png') });
     await dialog().getByRole('button', { name: 'Save Order' }).click();
     const closed = await page.waitForFunction(() => document.querySelectorAll('dialog[open]').length === 0, null, { timeout: 15000 }).then(() => true, () => false);
     if (!closed) throw new Error(`Save Order: ${await dialog().locator('.form-error').textContent().catch(() => 'dialog did not close')}`);
     const confirmed = await page.waitForFunction(() => /Confirmed/.test(document.querySelector('.detail')?.textContent ?? ''), null, { timeout: 15000 }).then(() => true, () => false);
     if (!confirmed) throw new Error(`not confirmed: ${(await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 400)}`);
     const detailText = (await page.locator('.detail').textContent()).replace(/\s+/g, ' ');
-    check('the saved order opens confirmed, with its number, route, address and term', /D-\d{5}/.test(detailText) && /Hunsur Road/.test(detailText) && /Near Mysuru Bus Stand/.test(detailText) && /7 days/.test(detailText) && /Call on arrival/.test(detailText), detailText.slice(0, 400));
+    check('the saved order opens confirmed, with its number, route, address and term', /D-\d{5}/.test(detailText) && /Mysuru North/.test(detailText) && /Near Mysuru Bus Stand/.test(detailText) && /7 days/.test(detailText) && /Call on arrival/.test(detailText), detailText.slice(0, 400));
     const newCard = (await page.locator('.list-card', { hasText: '11:30 AM' }).first().textContent()).replace(/\s+/g, ' ');
     check("…and appears on today's list as Pending", /Tomato 5 kg/.test(newCard) && /Pending/.test(newCard), newCard);
 
-    // The trip planner offers it first, as planned for a trip on its day with its driver.
+    // The trip planner offers it first: a trip on its day and its route (whoever drives).
     await page.goto(`${BASE}/logistics`);
-    const lateTrip = await owner.post('/logistics/trips', { vehicleId: truck.id, driverEmployeeId: suresh.id, plannedDate: today });
+    const lateTrip = await owner.post('/logistics/trips', { vehicleId: truck.id, driverEmployeeId: suresh.id, plannedDate: today, routeId: route.id });
     await owner.post(`/logistics/trips/${lateTrip.id}/publish`, { version: lateTrip.version });
     await page.reload();
     await page.waitForSelector('.list-card');
@@ -240,7 +237,7 @@ const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 864000
       .catch(() => undefined);
     const group = await dialog().locator('optgroup').first().getAttribute('label').catch(() => null);
     const firstOption = (await dialog().getByLabel('Order').locator('option').nth(1).textContent()) ?? '';
-    check('the trip planner lists orders planned for that day and driver first, by number', group === 'Planned for this trip' && /D-\d{5} · Hotel Sagar/.test(firstOption), `${group} | ${firstOption}`);
+    check('the trip planner lists orders for that day on its route first, by number', group === 'Planned for this trip' && /D-\d{5} · Hotel Sagar/.test(firstOption), `${group} | ${firstOption}`);
     await page.keyboard.press('Escape');
     await owner.post(`/logistics/trips/${lateTrip.id}/cancel`, { version: lateTrip.version });
     check('no page errors', errors.length === 0, errors.join('; '));

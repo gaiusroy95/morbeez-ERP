@@ -546,11 +546,20 @@ export class AiDataRepository {
   }
 
   /** Who to call: each customer's phone and place (resolved at read time, PIPE.5). */
-  async customerContacts(client: PoolClient, ids: string[]): Promise<Map<string, { name: string; phone: string | null; place: string | null; doNotCall: boolean }>> {
+  async customerContacts(
+    client: PoolClient,
+    ids: string[],
+  ): Promise<Map<string, { name: string; phone: string | null; place: string | null; doNotCall: boolean; callTime: string | null }>> {
     if (!ids.length) return new Map();
-    const r = await client.query(`SELECT id, name, contact->>'phone' AS phone, place, do_not_call FROM trading_partners.customer WHERE id = ANY($1::uuid[])`, [ids]);
+    const r = await client.query(
+      `SELECT id, name, contact->>'phone' AS phone, place, do_not_call, to_char(call_time, 'HH24:MI') AS call_time FROM trading_partners.customer WHERE id = ANY($1::uuid[])`,
+      [ids],
+    );
     return new Map(
-      r.rows.map((x) => [x.id as string, { name: x.name as string, phone: x.phone as string | null, place: x.place as string | null, doNotCall: x.do_not_call as boolean }]),
+      r.rows.map((x) => [
+        x.id as string,
+        { name: x.name as string, phone: x.phone as string | null, place: x.place as string | null, doNotCall: x.do_not_call as boolean, callTime: (x.call_time as string | null) ?? null },
+      ]),
     );
   }
 

@@ -24,6 +24,7 @@ const MESSAGE: Record<InboundMessage['status'], { label: string; tone: Tone }> =
   no_order: { label: 'Not an order', tone: 'muted' },
   not_text: { label: 'Not text', tone: 'muted' },
   failed: { label: 'Couldn’t read', tone: 'bad' },
+  whatsapp_off: { label: 'WhatsApp orders are off', tone: 'muted' },
 };
 
 /**
@@ -172,7 +173,7 @@ function MessageRow({ m, timeZone, canRead }: { m: InboundMessage; timeZone: str
       {(m.reader === 'sarvam' || m.reader === 'rules') && <p className="wa-note muted">{t(m.reader === 'sarvam' ? 'Read by Sarvam AI' : 'Read by simple rules')}</p>}
       {m.note && <p className="wa-note">{m.note}</p>}
       {m.repliedAt && <p className="wa-note muted">{t('Replied on WhatsApp with what was understood.')}</p>}
-      {canRead && (m.status === 'no_customer' || m.status === 'failed' || m.status === 'no_order') && (
+      {canRead && (m.status === 'no_customer' || m.status === 'failed' || m.status === 'no_order' || m.status === 'whatsapp_off') && (
         <div>
           <button type="button" className="button button-small" disabled={again.isPending} onClick={() => again.mutate(undefined)}>
             {t('Read it again')}

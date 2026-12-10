@@ -165,6 +165,8 @@ export interface CallItem {
   place: string | null;
   /** Asked not to be called by the AI agent. */
   doNotCall: boolean;
+  /** When they like to be called, HH:MM; the list is in this order. */
+  callTime: string | null;
   amount: string | null;
   dueDate: string | null;
   overdueDays: number | null;

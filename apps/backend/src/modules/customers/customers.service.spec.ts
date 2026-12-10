@@ -32,6 +32,8 @@ const mockCustomer: CustomerRecord = {
   billToBill: false,
   isWalkIn: false,
   doNotCall: false,
+  whatsappOrders: true,
+  callTime: null,
   qrToken: 'QR0000000000TEST',
   status: 'active',
   version: 1,
@@ -268,6 +270,23 @@ describe('CustomersService', () => {
       fakeClient.query.mockClear();
       await service.update('tenant-1', 'user-1', mockCustomer.id, { version: 3, name: 'Hotel Sagar Veg' });
       expect(pinSql()).toHaveLength(0);
+    });
+
+    it('taking their order: AI call and WhatsApp on unless switched off; a time to call, kept, cleared, or left alone', async () => {
+      repo.createWithClient.mockResolvedValue(mockCustomer);
+      await service.create('tenant-1', 'user-1', { name: 'Cash Mess' });
+      expect(repo.createWithClient).toHaveBeenCalledWith(fakeClient, 'tenant-1', 'user-1', expect.objectContaining({ doNotCall: false, whatsappOrders: true, callTime: null }));
+      repo.createWithClient.mockClear();
+      await service.create('tenant-1', 'user-1', { name: 'Hotel Sagar', doNotCall: true, whatsappOrders: false, callTime: '07:30' });
+      expect(repo.createWithClient).toHaveBeenCalledWith(fakeClient, 'tenant-1', 'user-1', expect.objectContaining({ doNotCall: true, whatsappOrders: false, callTime: '07:30' }));
+
+      repo.findByIdWithClient.mockResolvedValue(mockCustomer);
+      repo.updateWithClient.mockResolvedValue(mockCustomer);
+      await service.update('tenant-1', 'user-1', mockCustomer.id, { version: 1, whatsappOrders: true, callTime: '' });
+      expect(repo.updateWithClient).toHaveBeenLastCalledWith(fakeClient, mockCustomer.id, 1, expect.objectContaining({ whatsappOrders: true, callTime: null }));
+      await service.update('tenant-1', 'user-1', mockCustomer.id, { version: 2, name: 'Hotel Sagar Veg' });
+      const kept = repo.updateWithClient.mock.calls[repo.updateWithClient.mock.calls.length - 1][3];
+      expect('callTime' in kept || 'whatsappOrders' in kept).toBe(false);
     });
 
     it('a blank landmark clears it', async () => {

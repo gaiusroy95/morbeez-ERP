@@ -29,6 +29,8 @@ interface CustomerRow {
   bill_to_bill: boolean;
   is_walk_in: boolean;
   do_not_call: boolean;
+  whatsapp_orders: boolean;
+  call_time: string | null;
   qr_token: string;
   status: 'active' | 'archived';
   version: number;
@@ -38,7 +40,7 @@ interface CustomerRow {
 }
 
 // A customer's usual route is the route they're a stop on (Routes owns trading_partners.route_stop).
-const CUSTOMER_SELECT = `SELECT c.*, (SELECT s.route_id FROM trading_partners.route_stop s WHERE s.customer_id = c.id) AS route_id
+const CUSTOMER_SELECT = `SELECT c.*, to_char(c.call_time, 'HH24:MI') AS call_time, (SELECT s.route_id FROM trading_partners.route_stop s WHERE s.customer_id = c.id) AS route_id
   FROM trading_partners.customer c`;
 
 function toRecord(row: CustomerRow): CustomerRecord {
@@ -65,6 +67,8 @@ function toRecord(row: CustomerRow): CustomerRecord {
     billToBill: row.bill_to_bill,
     isWalkIn: row.is_walk_in,
     doNotCall: row.do_not_call ?? false,
+    whatsappOrders: row.whatsapp_orders ?? true,
+    callTime: row.call_time ?? null,
     qrToken: row.qr_token,
     status: row.status,
     version: row.version,
@@ -129,6 +133,9 @@ export class CustomersRepository {
       place?: string | null;
       address?: string | null;
       landmark?: string | null;
+      doNotCall?: boolean;
+      whatsappOrders?: boolean;
+      callTime?: string | null;
       financeChargeEnabled?: boolean;
       financeChargeRateAnnual?: number;
       financeChargeRateMonthly?: number;
@@ -138,8 +145,9 @@ export class CustomersRepository {
     const result = await client.query<{ id: string }>(
       `INSERT INTO trading_partners.customer
          (tenant_id, name, contact, credit_limit, payment_terms_days, created_by, preferred_language, place, address, landmark,
-          finance_charge_enabled, finance_charge_rate_annual, finance_charge_rate_monthly, finance_charge_grace_days)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+          finance_charge_enabled, finance_charge_rate_annual, finance_charge_rate_monthly, finance_charge_grace_days,
+          do_not_call, whatsapp_orders, call_time)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
        RETURNING id`,
       [
         tenantId,
@@ -156,6 +164,9 @@ export class CustomersRepository {
         fields.financeChargeRateAnnual ?? 0,
         fields.financeChargeRateMonthly ?? 0,
         fields.financeChargeGraceDays ?? 0,
+        fields.doNotCall ?? false,
+        fields.whatsappOrders ?? true,
+        fields.callTime ?? null,
       ],
     );
     return (await this.findByIdWithClient(client, result.rows[0].id))!;
@@ -180,6 +191,8 @@ export class CustomersRepository {
       address: string | null;
       landmark: string | null;
       doNotCall: boolean;
+      whatsappOrders: boolean;
+      callTime: string | null;
     }>,
   ): Promise<CustomerRecord> {
     const result = await client.query<{ id: string }>(
@@ -191,6 +204,8 @@ export class CustomersRepository {
          address = CASE WHEN $8::boolean THEN $9 ELSE address END,
          do_not_call = COALESCE($10, do_not_call),
          landmark = CASE WHEN $11::boolean THEN $12 ELSE landmark END,
+         whatsapp_orders = COALESCE($13, whatsapp_orders),
+         call_time = CASE WHEN $14::boolean THEN $15::time ELSE call_time END,
          version = version + 1,
          updated_at = now()
        WHERE id = $1 AND version = $2
@@ -208,6 +223,9 @@ export class CustomersRepository {
         fields.doNotCall ?? null,
         'landmark' in fields,
         fields.landmark ?? null,
+        fields.whatsappOrders ?? null,
+        'callTime' in fields,
+        fields.callTime ?? null,
       ],
     );
     if (result.rowCount === 0) {
