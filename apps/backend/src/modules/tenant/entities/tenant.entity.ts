@@ -34,8 +34,10 @@ export interface TenantRecord {
  * - active: paid through subscribedUntil
  * - unlimited: no trial and no subscription dates (set up by the team)
  * - ended: the trial is over and nothing is paid: read-only
+ * - support: the signed-in person is the Morbeez support team (SUPPORT_LOGINS):
+ *   no trial or subscription applies to them, in any business
  */
-export type AccessState = 'trial' | 'active' | 'unlimited' | 'ended';
+export type AccessState = 'trial' | 'active' | 'unlimited' | 'ended' | 'support';
 
 export interface TenantAccess {
   state: AccessState;

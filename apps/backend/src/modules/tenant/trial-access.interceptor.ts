@@ -1,6 +1,9 @@
 import { CallHandler, ExecutionContext, HttpException, HttpStatus, Injectable, NestInterceptor } from '@nestjs/common';
 import { Request } from 'express';
 import { from, Observable, switchMap } from 'rxjs';
+import { ConfigService } from '@nestjs/config';
+import { Env } from '../../config/env.validation';
+import { isSupportLogin } from '../../common/support';
 import { TenantService } from './tenant.service';
 
 const READS = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -19,12 +22,17 @@ const ALWAYS_ALLOWED = [/^\/auth\/logout$/, /^\/users\/me\/change-password$/];
  */
 @Injectable()
 export class TrialAccessInterceptor implements NestInterceptor {
-  constructor(private readonly tenants: TenantService) {}
+  constructor(
+    private readonly tenants: TenantService,
+    private readonly config: ConfigService<Env, true>,
+  ) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     const request = context.switchToHttp().getRequest<Request>();
     const tenantId = request.user?.tenantId;
     if (!tenantId || READS.has(request.method)) return next.handle();
+    // The Morbeez support team is never held to a subscription — that sign-in alone.
+    if (isSupportLogin(request.user?.login, this.config.get('SUPPORT_LOGINS', { infer: true }))) return next.handle();
     const path = request.path.replace(/\/+$/, '');
     if (ALWAYS_ALLOWED.some((pattern) => pattern.test(path))) return next.handle();
 

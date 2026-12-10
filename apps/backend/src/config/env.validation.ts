@@ -92,6 +92,11 @@ export const envSchema = z
     // TripStopPhotosRepository writes bytes, not to its API contract.
     UPLOADS_DIR: z.string().default('./uploads'),
 
+    // The Morbeez support team's sign-ins (E.164 numbers or emails, comma-
+    // separated): never held to a business's free trial or subscription, and
+    // shown as Morbeez support. Only the numbers listed here — no one else.
+    SUPPORT_LOGINS: z.string().default('+916282873542'),
+
     // Production keeps uploads in S3 (the private, versioned uploads bucket);
     // unset, they go to UPLOADS_DIR on local disk. The task role supplies
     // credentials; AWS_REGION is set by ECS.

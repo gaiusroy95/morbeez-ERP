@@ -1791,4 +1791,6 @@ export const ta: Record<string, string> = {
   'Where it came from, e.g. old ledger page 14': 'எங்கிருந்து, எ.கா. பழைய லெட்ஜர் பக்கம் 14',
   '{name} is added, but the opening balance didn’t go: {reason} Try again, or clear it.': '{name} சேர்க்கப்பட்டது, ஆனால் ஓப்பனிங் பேலன்ஸ் போகவில்லை: {reason} மீண்டும் முயலவும், அல்லது அதை அழிக்கவும்.',
   'Amount to apply to the opening balance': 'ஓப்பனிங் பேலன்ஸுக்குச் சேர்க்க வேண்டிய தொகை',
+  'Morbeez support — no trial or subscription applies to this number.': 'Morbeez சப்போர்ட் — இந்த நம்பருக்கு ட்ரயலோ சப்ஸ்கிரிப்ஷனோ பொருந்தாது.',
+  'Morbeez support team': 'Morbeez சப்போர்ட் டீம்',
 };

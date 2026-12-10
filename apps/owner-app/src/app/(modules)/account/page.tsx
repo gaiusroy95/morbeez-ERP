@@ -53,6 +53,7 @@ export default function AccountPage() {
   const { data: session } = useSession();
   const tenant = useTenantProfile().data;
   const t = useT();
+  const { data: access } = useAccess();
   const team = useTeam(!!session?.permissions.includes('users:read'));
   const me = team.data?.find((m) => m.userId === session?.userId);
   const [open, setOpen] = useState<Open>(null);
@@ -70,6 +71,7 @@ export default function AccountPage() {
           <span className="profile-name">{name}</span>
           <span className="party-sub">{(session?.roles ?? []).map((r) => t(r)).join(', ')}</span>
           {tenant && <span className="party-sub">{tenant.name}</span>}
+          {access?.state === 'support' && <span className="party-sub strong">{t('Morbeez support team')}</span>}
         </span>
       </div>
       <div className="panel profile-contact">
@@ -243,6 +245,8 @@ function planLine(access: Access, t: Translate, lang: string): string {
       });
     case 'active':
       return t('Subscribed until {date}.', { date: on(access.subscribedUntil) });
+    case 'support':
+      return t('Morbeez support — no trial or subscription applies to this number.');
     default:
       return t('No time limit on this account.');
   }

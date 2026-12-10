@@ -13,6 +13,7 @@ import { PermissionsGuard } from '../../common/guards/permissions.guard';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { AuthContext } from '../../common/types/auth-context';
+import { isSupportLogin } from '../../common/support';
 
 @ApiTags('tenant')
 @Controller('tenants')
@@ -63,8 +64,10 @@ export class TenantController {
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
   @Get('me/access')
-  getMyAccess(@CurrentUser() user: AuthContext): Promise<TenantAccess> {
-    return this.tenantService.access(user.tenantId);
+  async getMyAccess(@CurrentUser() user: AuthContext): Promise<TenantAccess> {
+    const access = await this.tenantService.access(user.tenantId);
+    // The Morbeez support team: no trial or subscription applies to that sign-in, whatever the business's own.
+    return isSupportLogin(user.login, this.config.get('SUPPORT_LOGINS', { infer: true })) ? { ...access, state: 'support', trialDaysLeft: null } : access;
   }
 
   @ApiBearerAuth()

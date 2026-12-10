@@ -1791,4 +1791,6 @@ export const ml: Record<string, string> = {
   'Where it came from, e.g. old ledger page 14': 'എവിടെ നിന്ന്, ഉദാ. പഴയ ലെഡ്ജർ പേജ് 14',
   '{name} is added, but the opening balance didn’t go: {reason} Try again, or clear it.': '{name} ചേർത്തു, പക്ഷേ ഓപ്പണിംഗ് ബാലൻസ് പോയില്ല: {reason} വീണ്ടും ശ്രമിക്കുക, അല്ലെങ്കിൽ അത് മായ്ക്കുക.',
   'Amount to apply to the opening balance': 'ഓപ്പണിംഗ് ബാലൻസിലേക്ക് ചേർക്കേണ്ട തുക',
+  'Morbeez support — no trial or subscription applies to this number.': 'Morbeez സപ്പോർട്ട് — ഈ നമ്പറിന് ട്രയലോ സബ്സ്ക്രിപ്ഷനോ ബാധകമല്ല.',
+  'Morbeez support team': 'Morbeez സപ്പോർട്ട് ടീം',
 };
