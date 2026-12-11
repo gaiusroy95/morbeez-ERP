@@ -88,10 +88,10 @@ const addDays = (d, n) => {
     const farmer = await owner.post('/farmers', { name: `P6 Farm ${s}` });
     const vehicle = await owner.post('/vehicles', { registrationNumber: `MH04P6${s}`.slice(0, 12).toUpperCase(), capacityKg: 3000, fuelType: 'diesel' });
     const driver = await owner.post('/workforce', { name: `P6 Driver ${s}`, roleType: 'driver' });
-    const hotel = await owner.post('/customers', { name: `P6 Hotel ${s}`, creditLimit: 900000, paymentTermsDays: 7 });
+    const hotel = await owner.post('/customers', { contact: { phone: '+919800000077' }, name: `P6 Hotel ${s}`, creditLimit: 900000, paymentTermsDays: 7 });
     await owner.put(`/tax/customers/${hotel.id}`, { gstin: gstin('27AABCP1234A1Z'), legalName: `P6 Hotel ${s} Pvt Ltd`, addressLine1: 'Sector 17', city: 'Vashi', pincode: '400703' });
-    const shop = await owner.post('/customers', { name: `P6 Shop ${s}`, creditLimit: 900000, paymentTermsDays: 7 });
-    const regular = await owner.post('/customers', { name: `P6 Regular ${s}`, creditLimit: 900000, paymentTermsDays: 0 });
+    const shop = await owner.post('/customers', { contact: { phone: '+919800000077' }, name: `P6 Shop ${s}`, creditLimit: 900000, paymentTermsDays: 7 });
+    const regular = await owner.post('/customers', { contact: { phone: '+919800000077' }, name: `P6 Regular ${s}`, creditLimit: 900000, paymentTermsDays: 0 });
 
     // ---- F4: an agent with a PAN brings the produce; commission at grading ----
     const agent = await owner.post('/procurement/agents', { name: `Ravi Agent ${s}`, phone: '+919800000071', defaultCommissionPerKg: 1.5, pan: 'abcpr1234k' });

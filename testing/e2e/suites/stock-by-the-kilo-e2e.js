@@ -49,8 +49,8 @@ const SIGNED = { recipientName: 'Manager', signatureData: 'data:image/png;base64
 
     const beans = await owner.post('/products', { name: 'Beans', category: 'vegetable', baseUom: 'kg', basePrice: 30 });
     const van = await owner.post('/vehicles', { registrationNumber: 'KA09KG0985', capacityKg: 2000, fuelType: 'diesel' });
-    const annapurna = await owner.post('/customers', { name: 'Annapurna Mess', place: 'Mysuru', creditLimit: 500000, paymentTermsDays: 15 });
-    const udupi = await owner.post('/customers', { name: 'Udupi Grand', place: 'Mysuru', creditLimit: 500000, paymentTermsDays: 15 });
+    const annapurna = await owner.post('/customers', { contact: { phone: '+919800000077' }, name: 'Annapurna Mess', place: 'Mysuru', creditLimit: 500000, paymentTermsDays: 15 });
+    const udupi = await owner.post('/customers', { contact: { phone: '+919800000077' }, name: 'Udupi Grand', place: 'Mysuru', creditLimit: 500000, paymentTermsDays: 15 });
 
     const ledger = async (account) =>
       Number((await db.query('SELECT COALESCE(SUM(debit - credit), 0) AS v FROM money.ledger_line WHERE tenant_id = $1 AND account_code = $2', [tenantId, account])).rows[0].v);

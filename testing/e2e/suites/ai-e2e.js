@@ -93,7 +93,7 @@ const addDays = (d, n) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x
   };
   const customers = [];
   for (const name of ['Annapurna Mess', 'Bharat Caterers', 'Canteen Central', 'Deccan Dhaba']) {
-    customers.push(must(await owner.post('/customers', { name, creditLimit: 100000, paymentTermsDays: 7 }), name));
+    customers.push(must(await owner.post('/customers', { contact: { phone: '+919800000077' }, name, creditLimit: 100000, paymentTermsDays: 7 }), name));
   }
   const orders = [];
   for (const c of customers) {

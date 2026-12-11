@@ -60,6 +60,7 @@ fun SetPinScreen(onDone: () -> Unit, viewModel: SetPinViewModel = hiltViewModel(
     val mismatch = stringResource(R.string.pin_mismatch)
     val weak = stringResource(R.string.pin_weak)
     val failed = stringResource(R.string.pin_failed)
+    val refused = stringResource(R.string.pin_refused)
 
     Column(Modifier.fillMaxSize().background(Fresh.bg).imePadding()) {
         CarbonHeader(title = stringResource(R.string.pin_title), eyebrow = stringResource(R.string.pin_eyebrow)) {
@@ -114,10 +115,12 @@ fun SetPinScreen(onDone: () -> Unit, viewModel: SetPinViewModel = hiltViewModel(
                             .onSuccess { onDone() }
                             .onFailure {
                                 saving = false
-                                error = if (it is retrofit2.HttpException && it.code() == 400) {
-                                    weak
-                                } else {
-                                    failed
+                                // "Check the internet" only when the phone couldn't reach Morbeez; a "no" from
+                                // Morbeez says why (the client, 12 Dec 2026: the internet was fine).
+                                error = when {
+                                    it is retrofit2.HttpException && it.code() == 400 -> weak
+                                    it is retrofit2.HttpException -> serverReason(it) ?: refused
+                                    else -> failed
                                 }
                             }
                     }
@@ -127,4 +130,10 @@ fun SetPinScreen(onDone: () -> Unit, viewModel: SetPinViewModel = hiltViewModel(
             SecondaryAction(text = stringResource(R.string.not_now), onClick = onDone)
         }
     }
+}
+
+/** Morbeez's own words for a refusal, e.g. that the business's free trial has ended. */
+private fun serverReason(error: retrofit2.HttpException): String? {
+    val body = runCatching { error.response()?.errorBody()?.string() }.getOrNull() ?: return null
+    return runCatching { org.json.JSONObject(body).optJSONObject("error")?.optString("message") }.getOrNull()?.takeIf { it.isNotBlank() }
 }

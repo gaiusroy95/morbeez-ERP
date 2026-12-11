@@ -70,7 +70,8 @@ object RequestLogic {
         return when (form.kind) {
             "advance" -> amountOf(form) != null
             "credit_limit" -> form.customerId != null && amountOf(form) != null
-            "new_customer" -> form.name.trim().length >= 2 && (form.phone.isBlank() || phoneOf(form.phone) != null)
+            // A new customer always comes with their phone (the client, 11 Dec 2026).
+            "new_customer" -> form.name.trim().length >= 2 && phoneOf(form.phone) != null
             else -> false
         }
     }

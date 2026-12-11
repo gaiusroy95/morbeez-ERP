@@ -9,8 +9,12 @@ import { TenantService } from './tenant.service';
 const READS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 // Writes a business may still make once its trial has ended: leaving, and
-// looking after its own sign-in. Everything else waits for a subscription.
-const ALWAYS_ALLOWED = [/^\/auth\/logout$/, /^\/users\/me\/change-password$/];
+// looking after its own sign-in — the password, and a phone's quick-sign-in
+// PIN (the client, 12 Dec 2026: a driver couldn't set one). Everything else
+// waits for a subscription. A driver's phone still reports what it holds
+// unsent (the owner's Driver phones screen), so the owner sees work waiting on
+// the subscription rather than a phone gone quiet.
+const ALWAYS_ALLOWED = [/^\/auth\/logout$/, /^\/users\/me\/change-password$/, /^\/auth\/pin$/, /^\/auth\/pin\/remove$/, /^\/devices\/sync-report$/];
 
 /**
  * Read-only after the free trial: when a business's trial is over and

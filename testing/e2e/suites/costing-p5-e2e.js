@@ -96,7 +96,7 @@ const perKg = (p, kgMilli) => {
     const vehicle = await owner.post('/vehicles', { registrationNumber: `KA05P5${s}`.slice(0, 12).toUpperCase(), capacityKg: 3000, fuelType: 'diesel' });
     const driver = await owner.post('/workforce', { name: `P5 Driver ${s}`, roleType: 'driver' });
     const route = await owner.post('/routes', { name: `P5 Route ${s}` });
-    const mk = (name) => owner.post('/customers', { name: `${name} ${s}`, creditLimit: 900000, paymentTermsDays: 7 });
+    const mk = (name) => owner.post('/customers', { contact: { phone: '+919800000077' }, name: `${name} ${s}`, creditLimit: 900000, paymentTermsDays: 7 });
     const A = await mk('P5 Hotel A');
     const B = await mk('P5 Shop B');
     const C = await mk('P5 Cafe C');

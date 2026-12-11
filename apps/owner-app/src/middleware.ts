@@ -18,5 +18,6 @@ export function middleware(request: NextRequest) {
 
 export const config = {
   // set-password: a new staff member's one-time link, opened before they have a login.
-  matcher: ['/((?!api/|_next/|login|signup|set-password|favicon.ico).*)'],
+  // open-driver-app: where a driver's sign-in goes, already signed out (components/auth/DriverSignIn).
+  matcher: ['/((?!api/|_next/|login|signup|set-password|open-driver-app|favicon.ico).*)'],
 };

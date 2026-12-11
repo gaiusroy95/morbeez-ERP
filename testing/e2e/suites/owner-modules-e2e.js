@@ -96,7 +96,7 @@ async function api(token, method, p, body) {
     });
     await step('customer: create', async () => {
       await fill('Name', 'Green Leaf Restaurant');
-      await fill('Phone (optional)', '9822012345');
+      await fill('Phone', '+919800000085');
       await fill('Credit limit (INR)', '20000');
       await fill('Payment terms (days)', '7');
       must(await submit('Add customer'));

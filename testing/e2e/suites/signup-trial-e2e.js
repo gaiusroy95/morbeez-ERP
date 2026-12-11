@@ -72,6 +72,9 @@ async function api(method, path, token, body) {
     check('reads still work', read.status === 200, String(read.status));
     const write = await api('POST', 'customers', token, { name: 'Hotel Blocked', creditLimit: 0, paymentTermsDays: 0 });
     check('writes get a 402 that says why', write.status === 402 && /free trial has ended/.test(write.body?.error?.message), `${write.status} ${write.body?.error?.message}`);
+    // Looking after one's own sign-in still works: a phone's quick-sign-in PIN (the client, 12 Dec 2026).
+    const pin = await api('POST', 'auth/pin', token, { deviceId: require('crypto').randomUUID(), pin: '4821' });
+    check('…but a phone’s sign-in PIN can still be set', pin.status === 200 && !!pin.body?.deviceId, `${pin.status} ${pin.body?.error?.message}`);
 
     const late2 = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
     await late2.goto(`${BASE}/login`);

@@ -142,7 +142,7 @@ const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 864000
     const signup = await fetch(`${API}/tenants`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ businessName: 'Other Wholesale', ownerPhone: otherPhone, ownerPassword: 'another-password-1' }) });
     const other = client((await signup.json()).accessToken);
     check("another business's list and routes are empty", (await other.get('/orders/board?day=all')).counts.all === 0 && (await other.get('/routes')).length === 0);
-    const theirCustomer = await other.post('/customers', { name: 'Their Hotel', creditLimit: 100000 });
+    const theirCustomer = await other.post('/customers', { contact: { phone: '+919800000077' }, name: 'Their Hotel', creditLimit: 100000 });
     const borrowed = await other.raw('PATCH', `/customers/${theirCustomer.id}`, { version: theirCustomer.version, routeId: route.id });
     check("another business can't put a customer on this business's route", borrowed.status === 400, borrowed.status);
     const theirProduct = await other.post('/products', { name: 'Beans', baseUom: 'kg', kind: 'standard' });

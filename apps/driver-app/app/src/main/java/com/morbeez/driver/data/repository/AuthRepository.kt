@@ -13,6 +13,8 @@ import com.morbeez.driver.data.security.TokenStore
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import javax.inject.Singleton
 
 @Singleton
@@ -23,6 +25,7 @@ class AuthRepository @Inject constructor(
     private val pendingOperationDao: PendingOperationDao,
     private val pendingPhotoDao: PendingPhotoDao,
     @ApplicationContext private val appContext: Context,
+    private val syncNotice: com.morbeez.driver.data.sync.SyncNotice,
 ) {
     val isLoggedIn: Boolean get() = tokenStore.isLoggedIn()
 
@@ -84,9 +87,14 @@ class AuthRepository @Inject constructor(
         tokenStore.clear()
         // Every table here holds only this driver's own trip data — nothing
         // worth keeping once they've signed out (Driver App Architecture, DRV.13).
-        database.clearAllTables()
-        // The conversation's photos (D9) are this driver's too.
-        ChatRepository.photoDir(appContext).deleteRecursively()
+        // Off the main thread: Room refuses clearAllTables() there, and signing
+        // out from the drawer closed the app (the client, 12 Dec 2026).
+        withContext(Dispatchers.IO) {
+            database.clearAllTables()
+            // The conversation's photos (D9) are this driver's too.
+            ChatRepository.photoDir(appContext).deleteRecursively()
+        }
+        syncNotice.clear()
         if (refreshToken != null) {
             runCatching { api.logout(RefreshRequest(refreshToken)) }
         }

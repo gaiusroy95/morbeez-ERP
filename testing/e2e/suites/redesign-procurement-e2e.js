@@ -212,7 +212,7 @@ const pNo = (n) => `P-${String(n).padStart(5, '0')}`;
     if (process.env.E2E_SCREENSHOTS) await page.screenshot({ path: require('path').join(process.env.E2E_SCREENSHOTS, 'procurement-form.png') });
     await dialog().getByLabel('Agent (optional)', { exact: true }).click();
     await dialog().locator('.picker-search').fill('Ravi Broker');
-    await dialog().getByRole('button', { name: /Create new agent/ }).click();
+    await dialog().locator('.picker-create').click();
     await page.locator('dialog[open]').last().getByLabel('Usual commission (₹/kg)').fill('2');
     await page.locator('dialog[open]').last().getByRole('button', { name: 'Add agent' }).click();
     await page.waitForFunction(() => document.querySelectorAll('dialog[open]').length === 1);

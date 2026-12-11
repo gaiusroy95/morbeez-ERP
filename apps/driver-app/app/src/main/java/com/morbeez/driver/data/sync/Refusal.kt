@@ -37,4 +37,16 @@ object Refusal {
         error is IllegalStateException || error is com.squareup.moshi.JsonDataException -> SendFailure.REFUSED
         else -> SendFailure.TRANSIENT
     }
+
+    /**
+     * Held up by the office, though it was reached: its free trial ended
+     * (402), or it answered with an error it may get over (5xx, 401, 408,
+     * 429). Null when there's no signal (the screen already says offline)
+     * and when the office refused this one action (it shows on the action).
+     */
+    fun heldUpBy(error: Throwable?): SyncNotice.Kind? = when (classify(error)) {
+        SendFailure.READ_ONLY -> SyncNotice.Kind.READ_ONLY
+        SendFailure.TRANSIENT -> if (error is retrofit2.HttpException) SyncNotice.Kind.OFFICE_ERROR else null
+        SendFailure.REFUSED -> null
+    }
 }

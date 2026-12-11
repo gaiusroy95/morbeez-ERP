@@ -66,6 +66,17 @@ import com.morbeez.driver.ui.theme.MorbeezTheme
  */
 class OwnerActivity : ComponentActivity() {
 
+    companion object {
+        /**
+         * The result when a driver signed in here: the owner web app sends a
+         * driver's own sign-in to [OPEN_DRIVER_PATH] (owner-app
+         * components/auth/DriverSignIn), already signed out of the web app,
+         * and the launcher opens the driver sign-in instead.
+         */
+        const val RESULT_OPEN_DRIVER = RESULT_FIRST_USER + 1
+        const val OPEN_DRIVER_PATH = "/open-driver-app"
+    }
+
     private var webView: WebView? = null
 
     override fun attachBaseContext(newBase: Context) {
@@ -84,7 +95,15 @@ class OwnerActivity : ComponentActivity() {
         )
         setContent {
             MorbeezTheme(darkBars = false) {
-                OwnerScreen(home = home, onCreated = { webView = it }, onExit = { finish() })
+                OwnerScreen(
+                    home = home,
+                    onCreated = { webView = it },
+                    onExit = { finish() },
+                    onOpenDriver = {
+                        setResult(RESULT_OPEN_DRIVER)
+                        finish()
+                    },
+                )
             }
         }
     }
@@ -103,7 +122,7 @@ class OwnerActivity : ComponentActivity() {
 }
 
 @Composable
-private fun OwnerScreen(home: Uri, onCreated: (WebView) -> Unit, onExit: () -> Unit) {
+private fun OwnerScreen(home: Uri, onCreated: (WebView) -> Unit, onExit: () -> Unit, onOpenDriver: () -> Unit) {
     var progress by remember { mutableIntStateOf(0) }
     var unreachable by remember { mutableStateOf(false) }
     var view by remember { mutableStateOf<WebView?>(null) }
@@ -117,6 +136,7 @@ private fun OwnerScreen(home: Uri, onCreated: (WebView) -> Unit, onExit: () -> U
                     home = home,
                     onProgress = { progress = it },
                     onUnreachable = { unreachable = true },
+                    onOpenDriver = onOpenDriver,
                 ).also {
                     view = it
                     onCreated(it)
@@ -185,6 +205,7 @@ private fun ownerWebView(
     home: Uri,
     onProgress: (Int) -> Unit,
     onUnreachable: () -> Unit,
+    onOpenDriver: () -> Unit,
 ): WebView = WebView(context).apply {
     layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
     settings.apply {
@@ -202,6 +223,10 @@ private fun ownerWebView(
 
     webViewClient = object : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            if (sameOrigin(request.url, home) && request.url.path == OwnerActivity.OPEN_DRIVER_PATH) {
+                onOpenDriver()
+                return true
+            }
             if (sameOrigin(request.url, home)) return false
             openOutside(view.context, request.url)
             return true

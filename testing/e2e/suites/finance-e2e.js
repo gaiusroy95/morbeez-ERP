@@ -57,8 +57,8 @@ const cents = (s) => Math.round(Number(s) * 100);
     const f1 = await owner.post('/farmers', { name: `Ramesh ${stamp}` });
     const f2 = await owner.post('/farmers', { name: `Lakshmi ${stamp}` });
     const tomato = await owner.post('/products', { name: `Tomato ${stamp}`, baseUom: 'kg', basePrice: 40 });
-    const c1 = await owner.post('/customers', { name: `Hotel ${stamp}`, creditLimit: 100000, paymentTermsDays: 7 });
-    const c2 = await owner.post('/customers', { name: `Cafe ${stamp}`, creditLimit: 3000, paymentTermsDays: 0 });
+    const c1 = await owner.post('/customers', { contact: { phone: '+919800000077' }, name: `Hotel ${stamp}`, creditLimit: 100000, paymentTermsDays: 7 });
+    const c2 = await owner.post('/customers', { contact: { phone: '+919800000077' }, name: `Cafe ${stamp}`, creditLimit: 3000, paymentTermsDays: 0 });
     const vehicle = await owner.post('/vehicles', { registrationNumber: `KA01${stamp}`.slice(0, 12).toUpperCase(), capacityKg: 1000, fuelType: 'diesel' });
     const driver = await owner.post('/workforce', { name: `Driver ${stamp}`, roleType: 'driver' });
 

@@ -57,6 +57,7 @@
     <string name="pin_mismatch">இரண்டு PIN-களும் பொருந்தவில்லை.</string>
     <string name="pin_weak">ஊகிக்க கடினமான PIN-ஐத் தேர்ந்தெடுக்கவும் — திரும்பத் திரும்ப வரும் அல்லது தொடர் இலக்கங்கள் வேண்டாம்.</string>
     <string name="pin_failed">PIN-ஐச் சேமிக்க முடியவில்லை. இணையத்தைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.</string>
+    <string name="pin_refused">PIN ஐச் சேமிக்க முடியவில்லை — Morbeez அதை மறுத்தது. பிறகு முயற்சிக்கவும், அல்லது உரிமையாளரிடம் கேளுங்கள்.</string>
     <string name="not_now">இப்போது வேண்டாம்</string>
 
     <string name="route_title">இன்றைய வழித்தடம்</string>
@@ -231,6 +232,16 @@
         <item quantity="one">ஆன்லைன் · %d அனுப்ப உள்ளது</item>
         <item quantity="other">ஆன்லைன் · %d அனுப்ப உள்ளன</item>
     </plurals>
+    <plurals name="office_read_only_waiting">
+        <item quantity="one">அலுவலகம் மாற்றங்களை ஏற்கவில்லை · %d காத்திருக்கிறது</item>
+        <item quantity="other">அலுவலகம் மாற்றங்களை ஏற்கவில்லை · %d காத்திருக்கின்றன</item>
+    </plurals>
+    <plurals name="office_error_waiting">
+        <item quantity="one">அலுவலகம் ஏற்கவில்லை · %d காத்திருக்கிறது</item>
+        <item quantity="other">அலுவலகம் ஏற்கவில்லை · %d காத்திருக்கின்றன</item>
+    </plurals>
+    <string name="sync_held_read_only">அலுவலகம் இப்போது மாற்றங்களை ஏற்கவில்லை: %1$s நீங்கள் பதிவு செய்தவை அனைத்தும் இந்த போனில் பாதுகாப்பாக உள்ளன; உரிமையாளர் Morbeez ஐப் புதுப்பித்தவுடன் தானாக அனுப்பப்படும். வெளியேற வேண்டாம்.</string>
+    <string name="sync_held_office_error">அலுவலகம் தொடர்பில் உள்ளது, ஆனால் காத்திருப்பவற்றை ஏற்கவில்லை: %1$s இது தானாக மீண்டும் முயற்சிக்கும். தொடர்ந்தால் சாட்டில் அலுவலகத்திடம் சொல்லுங்கள்.</string>
     <plurals name="offline_waiting">
         <item quantity="one">ஆஃப்லைன் · %d இந்த ஃபோனில் சேமிக்கப்பட்டது</item>
         <item quantity="other">ஆஃப்லைன் · %d இந்த ஃபோனில் சேமிக்கப்பட்டன</item>
@@ -951,7 +962,7 @@
     <string name="req_limit_amount">கேட்கும் வரம்பு</string>
     <string name="req_customer_hint">வழியில் சந்தித்த கடை. அலுவலகம் ஒப்புக்கொண்டால் சேர்க்கும்.</string>
     <string name="req_shop_name">கடையின் பெயர்</string>
-    <string name="req_shop_phone">போன் (விருப்பம்)</string>
+    <string name="req_shop_phone">போன்</string>
     <string name="req_phone_ten">பத்து இலக்கங்கள், எ.கா. 98000 00011</string>
     <string name="req_shop_place">கிராமம் அல்லது நகரம் (விருப்பம்)</string>
     <string name="req_shop_address">முகவரி (விருப்பம்)</string>

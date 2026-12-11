@@ -65,10 +65,11 @@ const addDays = (d, n) => {
 
   try {
     // ---- Finance cost on or off, from the start ----
-    const noRate = await owner.raw('POST', '/customers', { name: `No rate ${s}`, financeChargeEnabled: true });
+    const noRate = await owner.raw('POST', '/customers', { contact: { phone: '+919800000077' }, name: `No rate ${s}`, financeChargeEnabled: true });
     check('finance cost switched on without a rate is refused', noRate.status === 400 && /annual rate/.test(noRate.body?.error?.message ?? ''), noRate.body?.error?.message);
     const c1 = await owner.post('/customers', {
       name: `Old Hotel ${s}`,
+      contact: { phone: '+919800000077' },
       creditLimit: 20000,
       paymentTermsDays: 7,
       financeChargeEnabled: true,
@@ -78,7 +79,7 @@ const addDays = (d, n) => {
     check('a customer can start with the finance cost on: 18% a year, 3 days’ grace', c1.financeChargeEnabled === true && c1.financeChargeRateAnnual === '18.00' && c1.financeChargeGraceDays === 3, JSON.stringify({ on: c1.financeChargeEnabled, rate: c1.financeChargeRateAnnual, grace: c1.financeChargeGraceDays }));
     const history = await owner.get(`/customers/${c1.id}/terms-history`);
     check('…in its first terms version, not a change a moment later', history.length === 1 && history[0].source === 'created' && history[0].financeChargeEnabled === true, JSON.stringify(history.map((h) => [h.source, h.financeChargeEnabled])));
-    const c2 = await owner.post('/customers', { name: `Plain Shop ${s}` });
+    const c2 = await owner.post('/customers', { contact: { phone: '+919800000077' }, name: `Plain Shop ${s}` });
     check('…and off unless switched on', c2.financeChargeEnabled === false, String(c2.financeChargeEnabled));
 
     // ---- A customer's opening balance ----
@@ -204,6 +205,7 @@ const addDays = (d, n) => {
       const dialog = page.locator('dialog[open]');
       await dialog.getByRole('heading', { name: 'New customer' }).waitFor();
       await dialog.getByLabel('Name', { exact: true }).fill(`Brought Forward Mess ${s}`);
+      await dialog.getByLabel('Phone', { exact: true }).fill('+919800000086');
       await dialog.getByLabel('Charge finance cost (interest) on overdue bills').check();
       check('UI: switching the finance cost on asks for the rate (18% suggested)', (await dialog.getByLabel('Finance charge (% a year)').inputValue()) === '18');
       await dialog.getByLabel('Opening balance — they owe you now (optional)').fill('4000');

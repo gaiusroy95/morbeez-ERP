@@ -11,6 +11,7 @@ import { displayLogin } from '@/lib/phone';
 import { BOTTOM_TABS, NAV, QUICK_CREATE } from './nav';
 import { useChatUnread } from '@/lib/hooks/use-chat';
 import { AlertBell } from './AlertBell';
+import { DriverSignIn, isDriverOnly } from '@/components/auth/DriverSignIn';
 import { LanguageSwitch } from './LanguageSwitch';
 import { useI18n, useT } from '@/lib/i18n';
 
@@ -73,6 +74,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     await fetch('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
     window.location.assign('/login');
   }
+
+  // A driver's own sign-in has nothing here: it's sent to the driver screens.
+  if (session && isDriverOnly(session)) return <DriverSignIn session={session} />;
 
   // The page's name, for the top bar: the most specific menu entry it's under (/ai/orders, not /ai).
   const here = NAV.flatMap((g) => g.items.map((item) => ({ group: g.label, item })))

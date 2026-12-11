@@ -57,6 +57,7 @@
     <string name="pin_mismatch">രണ്ട് PIN-ഉം ഒരുപോലെയല്ല.</string>
     <string name="pin_weak">ഊഹിക്കാൻ പ്രയാസമുള്ള PIN തിരഞ്ഞെടുക്കുക — ആവർത്തിച്ചതോ തുടർച്ചയായതോ ആയ അക്കങ്ങൾ വേണ്ട.</string>
     <string name="pin_failed">PIN സേവ് ചെയ്യാനായില്ല. ഇന്റർനെറ്റ് പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക.</string>
+    <string name="pin_refused">PIN സേവ് ചെയ്യാനായില്ല — Morbeez അത് നിരസിച്ചു. പിന്നീട് ശ്രമിക്കുക, അല്ലെങ്കിൽ ഉടമയോട് ചോദിക്കുക.</string>
     <string name="not_now">ഇപ്പോൾ വേണ്ട</string>
 
     <string name="route_title">ഇന്നത്തെ റൂട്ട്</string>
@@ -231,6 +232,16 @@
         <item quantity="one">ഓൺലൈൻ · %d അയയ്ക്കാനുണ്ട്</item>
         <item quantity="other">ഓൺലൈൻ · %d അയയ്ക്കാനുണ്ട്</item>
     </plurals>
+    <plurals name="office_read_only_waiting">
+        <item quantity="one">ഓഫീസ് മാറ്റങ്ങൾ സ്വീകരിക്കുന്നില്ല · %d കാത്തിരിക്കുന്നു</item>
+        <item quantity="other">ഓഫീസ് മാറ്റങ്ങൾ സ്വീകരിക്കുന്നില്ല · %d കാത്തിരിക്കുന്നു</item>
+    </plurals>
+    <plurals name="office_error_waiting">
+        <item quantity="one">ഓഫീസ് സ്വീകരിച്ചില്ല · %d കാത്തിരിക്കുന്നു</item>
+        <item quantity="other">ഓഫീസ് സ്വീകരിച്ചില്ല · %d കാത്തിരിക്കുന്നു</item>
+    </plurals>
+    <string name="sync_held_read_only">ഓഫീസ് ഇപ്പോൾ മാറ്റങ്ങൾ സ്വീകരിക്കുന്നില്ല: %1$s നിങ്ങൾ രേഖപ്പെടുത്തുന്നതെല്ലാം ഈ ഫോണിൽ സുരക്ഷിതമാണ്; ഉടമ Morbeez പുതുക്കിയാലുടൻ അത് തനിയെ അയയ്ക്കും. സൈൻ ഔട്ട് ചെയ്യരുത്.</string>
+    <string name="sync_held_office_error">ഓഫീസുമായി ബന്ധമുണ്ട്, പക്ഷേ കാത്തിരിക്കുന്നവ സ്വീകരിച്ചില്ല: %1$s ഇത് തനിയെ വീണ്ടും ശ്രമിക്കും. തുടർന്നാൽ ചാറ്റിൽ ഓഫീസിനോട് പറയുക.</string>
     <plurals name="offline_waiting">
         <item quantity="one">ഓഫ്‌ലൈൻ · %d ഈ ഫോണിൽ സൂക്ഷിച്ചു</item>
         <item quantity="other">ഓഫ്‌ലൈൻ · %d ഈ ഫോണിൽ സൂക്ഷിച്ചു</item>
@@ -951,7 +962,7 @@
     <string name="req_limit_amount">ചോദിക്കുന്ന പരിധി</string>
     <string name="req_customer_hint">വഴിയിൽ കണ്ട ഒരു കട. ഓഫീസ് സമ്മതിച്ചാൽ ചേർക്കും.</string>
     <string name="req_shop_name">കടയുടെ പേര്</string>
-    <string name="req_shop_phone">ഫോൺ (ഐച്ഛികം)</string>
+    <string name="req_shop_phone">ഫോൺ</string>
     <string name="req_phone_ten">പത്ത് അക്കം, ഉദാ. 98000 00011</string>
     <string name="req_shop_place">ഗ്രാമം അല്ലെങ്കിൽ പട്ടണം (ഐച്ഛികം)</string>
     <string name="req_shop_address">വിലാസം (ഐച്ഛികം)</string>

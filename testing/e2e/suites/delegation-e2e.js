@@ -51,7 +51,7 @@ function client(token) {
       const [lot] = await owner.get(`/procurement/purchase-orders/${po.id}/lots`);
       await owner.post(`/procurement/lots/${lot.id}/grade`, { version: lot.version, acceptedQuantity: qty, rejectedQuantity: 0, unitCost: 20, grade: 'A' });
     };
-    const customer = await owner.post('/customers', { name: `Cash Store ${stamp}`, creditLimit: 100000, paymentTermsDays: 0 });
+    const customer = await owner.post('/customers', { contact: { phone: '+919800000077' }, name: `Cash Store ${stamp}`, creditLimit: 100000, paymentTermsDays: 0 });
     // A confirmed order reserves a whole lot, so each order gets its own.
     const order = async (qty) => {
       await stock(qty);

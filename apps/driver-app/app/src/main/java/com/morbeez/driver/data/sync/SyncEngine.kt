@@ -61,6 +61,7 @@ class SyncEngine @Inject constructor(
     private val chatRepository: ChatRepository,
     private val tokenStore: TokenStore,
     private val moshi: Moshi,
+    private val notice: SyncNotice,
 ) {
     suspend fun sync(): SyncResult = passes.withLock {
         // One pass at a time across every trigger — periodic, app opened,
@@ -87,6 +88,7 @@ class SyncEngine @Inject constructor(
         val photosDrained = pushPhotos()
 
         val result = if (chatDrained && operationsDrained && photosDrained) SyncResult.SUCCESS else SyncResult.PARTIAL
+        if (result == SyncResult.SUCCESS) notice.clear()
         // The office sees what's still on this phone (owner Phase 8); best effort — never fails the pass.
         if (tokenStore.isLoggedIn()) {
             runCatching {
@@ -104,8 +106,10 @@ class SyncEngine @Inject constructor(
             val outcome = runCatching { applyOperation(operation) }
             if (outcome.isSuccess) {
                 pendingOperationDao.delete(operation.idempotencyKey)
+                notice.clear()
                 continue
             }
+            noteHeldUp(outcome.exceptionOrNull())
             when (Refusal.classify(outcome.exceptionOrNull())) {
                 // Refused: it waits for the driver to fix or remove it (DRV.8), and the queue behind it waits too (DRV.7).
                 SendFailure.REFUSED -> pendingOperationDao.markFailed(operation.idempotencyKey, "failed_needs_review", reasonOf(outcome.exceptionOrNull()))
@@ -306,10 +310,12 @@ class SyncEngine @Inject constructor(
             }
             if (outcome.isSuccess) {
                 pendingPhotoDao.delete(photo.id)
+                notice.clear()
                 // The office has it: off the phone (DRV.13) — but a chat photo, which the conversation shows from here.
                 if (photo.target != "chat") file.delete()
                 continue
             }
+            noteHeldUp(outcome.exceptionOrNull())
             when (Refusal.classify(outcome.exceptionOrNull())) {
                 SendFailure.REFUSED -> pendingPhotoDao.markFailed(photo.id, "failed_needs_review", reasonOf(outcome.exceptionOrNull()))
                 SendFailure.READ_ONLY, SendFailure.TRANSIENT -> Unit // kept queued; see pushOperations
@@ -317,6 +323,20 @@ class SyncEngine @Inject constructor(
             return false
         }
         return true
+    }
+
+    /**
+     * The office answered but didn't take it: say why on the Sync screen
+     * ([SyncNotice]) — the trial ended, or an error it may get over. No
+     * signal says nothing here (the screen shows offline), and a refusal of
+     * this one action shows on the action itself.
+     */
+    private fun noteHeldUp(error: Throwable?) {
+        when (Refusal.heldUpBy(error)) {
+            SyncNotice.Kind.READ_ONLY -> notice.note(SyncNotice.Kind.READ_ONLY, reasonOf(error))
+            SyncNotice.Kind.OFFICE_ERROR -> notice.note(SyncNotice.Kind.OFFICE_ERROR, "${reasonOf(error)} (HTTP ${(error as retrofit2.HttpException).code()})")
+            null -> Unit
+        }
     }
 
     /** The server's own words for a refusal ("Opening KM … is below …"), not just "HTTP 400". */

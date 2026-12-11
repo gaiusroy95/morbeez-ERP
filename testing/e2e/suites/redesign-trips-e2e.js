@@ -55,7 +55,7 @@ const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 864000
     const tz = (await db.query('SELECT timezone FROM tenant.tenant WHERE id = (SELECT tenant_id FROM trading_partners.customer WHERE id = $1)', [sagar.id])).rows[0].timezone;
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date());
     const tomorrow = addDays(today, 1);
-    const fresh = await owner.post('/customers', { name: 'Fresh Mart', place: 'Nanjangud', creditLimit: 500000, paymentTermsDays: 15 });
+    const fresh = await owner.post('/customers', { contact: { phone: '+919800000077' }, name: 'Fresh Mart', place: 'Nanjangud', creditLimit: 500000, paymentTermsDays: 15 });
     const packer = await owner.post('/workforce', { name: 'Mahesh Packer', roleType: 'warehouse' });
     const loader = await owner.post('/workforce', { name: 'Anil Loader', roleType: 'other' });
 

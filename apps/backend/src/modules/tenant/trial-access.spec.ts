@@ -61,9 +61,13 @@ describe('TrialAccessInterceptor', () => {
     expect((err as HttpException).getStatus()).toBe(402);
   });
 
-  it('signing out and changing a password still work', async () => {
+  it('signing out, changing a password and a phone’s PIN still work', async () => {
     await expect(run('ended', 'POST', '/auth/logout')).resolves.toBe('handled');
     await expect(run('ended', 'POST', '/users/me/change-password')).resolves.toBe('handled');
+    await expect(run('ended', 'POST', '/auth/pin')).resolves.toBe('handled');
+    await expect(run('ended', 'POST', '/auth/pin/remove')).resolves.toBe('handled');
+    await expect(run('ended', 'POST', '/devices/sync-report')).resolves.toBe('handled');
+    await expect(run('ended', 'POST', '/auth/pin/anything-else')).rejects.toBeInstanceOf(HttpException);
   });
 
   it('writes are fine during a trial, when paid, and without a signed-in tenant', async () => {

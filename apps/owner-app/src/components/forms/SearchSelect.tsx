@@ -18,6 +18,10 @@ export interface PickOption {
  *
  * The trigger is a button carrying the field's id, so the field's <label>
  * still names it.
+ *
+ * Creating is in view without opening the list (the client, 12 Dec 2026:
+ * "Dynamic create new"): a "＋ New" button beside the box, and a search
+ * that finds nothing offers to create what was typed.
  */
 export function SearchSelect({
   value,
@@ -118,8 +122,10 @@ export function SearchSelect({
     }
   };
 
+  const canCreate = !!(onCreate && createLabel);
   return (
     <div className={`picker${className ? ` ${className}` : ''}`} ref={root} data-open={open}>
+      <div className="picker-row">
       <button
         ref={trigger}
         type="button"
@@ -138,6 +144,21 @@ export function SearchSelect({
           <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
+      {canCreate && (
+        <button
+          type="button"
+          className="picker-new"
+          aria-label={createLabel}
+          title={createLabel}
+          onClick={() => {
+            setOpen(false);
+            onCreate?.('');
+          }}
+        >
+          <span aria-hidden="true">＋</span> {t('New')}
+        </button>
+      )}
+      </div>
 
       {open && (
         <div className="picker-panel" onKeyDown={onKeyDown}>
@@ -157,13 +178,17 @@ export function SearchSelect({
             aria-activedescendant={matches[active] ? `${listId}-${active}` : undefined}
             aria-autocomplete="list"
           />
-          {onCreate && createLabel && (
+          {canCreate && (
             <button type="button" className="picker-create" onClick={create}>
               <span aria-hidden="true">＋</span> {query.trim() ? `${createLabel}: “${query.trim()}”` : createLabel}
             </button>
           )}
           <ul className="picker-list" role="listbox" id={listId} aria-label={placeholder}>
-            {matches.length === 0 && <li className="picker-empty">{loading ? t('Loading…') : t('No match.')}</li>}
+            {matches.length === 0 && (
+              <li className="picker-empty">
+                {loading ? t('Loading…') : canCreate && query.trim() ? t('No match — tap “{label}” above to add it.', { label: createLabel! }) : t('No match.')}
+              </li>
+            )}
             {matches.map((o, i) => (
               <li
                 key={o.value}

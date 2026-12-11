@@ -45,8 +45,8 @@ function client(token) {
     const farmer = await owner.post('/farmers', { name: `Poultry Farm ${s}` });
     const vehicle = await owner.post('/vehicles', { registrationNumber: `KL09${s}`.slice(0, 12).toUpperCase(), capacityKg: 2000, fuelType: 'diesel' });
     const driver = await owner.post('/workforce', { name: `Chicken Driver ${s}`, roleType: 'driver' });
-    const hotel = await owner.post('/customers', { name: `Hotel Malabar ${s}`, creditLimit: 500000, paymentTermsDays: 7 });
-    const shop = await owner.post('/customers', { name: `Egg Shop ${s}`, creditLimit: 500000, paymentTermsDays: 7 });
+    const hotel = await owner.post('/customers', { contact: { phone: '+919800000077' }, name: `Hotel Malabar ${s}`, creditLimit: 500000, paymentTermsDays: 7 });
+    const shop = await owner.post('/customers', { contact: { phone: '+919800000077' }, name: `Egg Shop ${s}`, creditLimit: 500000, paymentTermsDays: 7 });
     await owner.patch('/tenants/me', { defaultShrinkageTolerancePct: 2, defaultBreakageTolerancePct: 1, weighmentPhoto: 'optional' });
 
     // ---- Products ----

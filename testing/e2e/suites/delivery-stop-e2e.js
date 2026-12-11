@@ -56,7 +56,7 @@ function client(token) {
     const onion = products.find((p) => p.name === 'Onion');
     const ramesh = farmers.find((f) => f.name === 'Ramesh Patil');
     let sagar = customers.find((c) => c.name === 'Hotel Sagar');
-    const leaf = await owner.post('/customers', { name: 'Green Leaf Mess', paymentTermsDays: 7, creditLimit: 50000 });
+    const leaf = await owner.post('/customers', { contact: { phone: '+919800000077' }, name: 'Green Leaf Mess', paymentTermsDays: 7, creditLimit: 50000 });
 
     // ---- The shop's QR ----
     check('every customer has a delivery QR token', /^[0-9A-F]{16}$/.test(sagar.qrToken ?? '') && /^[0-9A-F]{16}$/.test(leaf.qrToken ?? '') && sagar.qrToken !== leaf.qrToken, `${sagar.qrToken} ${leaf.qrToken}`);

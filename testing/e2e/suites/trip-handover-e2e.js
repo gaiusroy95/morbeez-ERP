@@ -53,7 +53,7 @@ function client(token) {
     await owner.post(`/procurement/purchase-orders/${po.id}/receive-goods`, { lines: [{ productId: product.id, receivedQuantity: 100 }] });
     const [lot] = await owner.get(`/procurement/purchase-orders/${po.id}/lots`);
     await owner.post(`/procurement/lots/${lot.id}/grade`, { version: lot.version, acceptedQuantity: 100, rejectedQuantity: 0, unitCost: 25, grade: 'A' });
-    const customer = await owner.post('/customers', { name: `Cash Kirana ${stamp}`, creditLimit: 100000, paymentTermsDays: 0 });
+    const customer = await owner.post('/customers', { contact: { phone: '+919800000077' }, name: `Cash Kirana ${stamp}`, creditLimit: 100000, paymentTermsDays: 0 });
     let order = await owner.post('/orders', { customerId: customer.id, lines: [{ productId: product.id, quantity: 50, unitPrice: 40 }] });
     order = await owner.post(`/orders/${order.id}/confirm`, { version: order.version });
 

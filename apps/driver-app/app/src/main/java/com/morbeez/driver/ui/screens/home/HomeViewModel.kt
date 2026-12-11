@@ -43,6 +43,8 @@ data class LinkState(
     val syncing: Boolean = false,
     val waiting: Int = 0,
     val failed: Int = 0,
+    /** Online, but the office isn't taking what's waiting — and why (SyncNotice). */
+    val held: com.morbeez.driver.data.sync.SyncNotice.Kind? = null,
 )
 
 data class HomeUiState(
@@ -83,6 +85,7 @@ class HomeViewModel @Inject constructor(
     private val auth: AuthRepository,
     private val location: LocationReader,
     network: NetworkMonitor,
+    notice: com.morbeez.driver.data.sync.SyncNotice,
 ) : ViewModel() {
     private val position = MutableStateFlow<Position?>(null)
 
@@ -90,8 +93,8 @@ class HomeViewModel @Inject constructor(
         .getWorkInfosForUniqueWorkFlow(SyncWorker.NOW_WORK_NAME)
         .map { infos -> infos.any { it.state == WorkInfo.State.RUNNING } }
 
-    private val link = combine(network.online, isSyncing, trips.observePendingCount(), trips.observeFailedOperations()) { online, syncing, waiting, failed ->
-        LinkState(online, syncing, waiting + failed.size, failed.size)
+    private val link = combine(network.online, isSyncing, trips.observePendingCount(), trips.observeFailedOperations(), notice.current) { online, syncing, waiting, failed, held ->
+        LinkState(online, syncing, waiting + failed.size, failed.size, held?.kind)
     }
 
     private val tripWithStops = trips.observeActiveTrip().flatMapLatest { trip ->

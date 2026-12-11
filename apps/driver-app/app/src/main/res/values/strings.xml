@@ -69,6 +69,7 @@
     <string name="pin_mismatch">The two PINs don\'t match.</string>
     <string name="pin_weak">Pick a PIN that\'s harder to guess — not repeated or consecutive digits.</string>
     <string name="pin_failed">Couldn\'t save the PIN. Check the internet and try again.</string>
+    <string name="pin_refused">Couldn\'t save the PIN — Morbeez refused it. Try again later, or ask the business owner.</string>
     <string name="not_now">Not now</string>
 
     <!-- Route -->
@@ -251,6 +252,16 @@
         <item quantity="one">Online · %d to send</item>
         <item quantity="other">Online · %d to send</item>
     </plurals>
+    <plurals name="office_read_only_waiting">
+        <item quantity="one">Office not taking changes · %d waiting</item>
+        <item quantity="other">Office not taking changes · %d waiting</item>
+    </plurals>
+    <plurals name="office_error_waiting">
+        <item quantity="one">Office didn\'t take it · %d waiting</item>
+        <item quantity="other">Office didn\'t take it · %d waiting</item>
+    </plurals>
+    <string name="sync_held_read_only">The office isn\'t taking changes right now: %1$s Everything you record is kept safe on this phone and is sent by itself as soon as the business owner renews Morbeez. Don\'t sign out.</string>
+    <string name="sync_held_office_error">The office is reachable but didn\'t take what\'s waiting: %1$s It\'s tried again by itself. If this stays, tell the office in Chat.</string>
     <plurals name="offline_waiting">
         <item quantity="one">Offline · %d saved on this phone</item>
         <item quantity="other">Offline · %d saved on this phone</item>
@@ -971,7 +982,7 @@
     <string name="req_limit_amount">Limit to ask for</string>
     <string name="req_customer_hint">A shop you met on the road. The office adds it if they agree.</string>
     <string name="req_shop_name">Shop name</string>
-    <string name="req_shop_phone">Phone (optional)</string>
+    <string name="req_shop_phone">Phone</string>
     <string name="req_phone_ten">Ten digits, like 98000 00011</string>
     <string name="req_shop_place">Village or town (optional)</string>
     <string name="req_shop_address">Address (optional)</string>

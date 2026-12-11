@@ -33,7 +33,8 @@ import {
   useVehicleName,
 } from '@/lib/hooks/use-lookups';
 import { hasPermission, useSession } from '@/lib/hooks/use-tenant';
-import { QuickAddCustomer, QuickAddProduct, useCanAdd } from '@/components/forms/QuickAdd';
+import { QuickAddProduct, useCanAdd } from '@/components/forms/QuickAdd';
+import { NewCustomerDialog } from '@/components/customers/CustomerForm';
 import { SearchSelect } from '@/components/forms/SearchSelect';
 import { clock, formatDate, formatDateTime, formatMoney, formatQuantity, todayIn } from '@/lib/format';
 import { optionalText } from '@/lib/parse';
@@ -305,10 +306,10 @@ function NewOrderDialog({
         />
       )}
       {addingCustomer !== null && (
-        <QuickAddCustomer
+        <NewCustomerDialog
           initialName={addingCustomer}
           onClose={() => setAddingCustomer(null)}
-          onAdded={(c) => {
+          onCreated={(c) => {
             chooseCustomer(c);
             setAddingCustomer(null);
           }}

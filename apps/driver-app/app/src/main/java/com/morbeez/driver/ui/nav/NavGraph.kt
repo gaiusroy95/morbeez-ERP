@@ -105,6 +105,8 @@ fun MorbeezNavGraph(
     tokenStore: TokenStore,
     modeStore: AppModeStore,
     onOpenOwner: () -> Unit,
+    /** Goes up by one each time owner mode hands a driver's sign-in over to the driver screens. */
+    openDriverRequests: Int = 0,
     navController: NavHostController = rememberNavController(),
 ) {
     fun openDriver() {
@@ -126,6 +128,11 @@ fun MorbeezNavGraph(
             AppMode.OWNER -> openOwner()
             null -> Unit
         }
+    }
+
+    // A driver who signed in under Owner: the driver sign-in, and Driver is what this phone opens from now on.
+    LaunchedEffect(openDriverRequests) {
+        if (openDriverRequests > 0) openDriver()
     }
 
     NavHost(navController = navController, startDestination = Routes.LAUNCHER) {

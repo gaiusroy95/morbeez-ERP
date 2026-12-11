@@ -55,7 +55,7 @@ const rupees = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
       name: 'Kaveri Hotel', place: 'Mysuru', address: 'Near Mysuru Palace', routeId: route.id,
       contact: { phone: '98450 12345', notes: 'Good customer, regular orders.' }, creditLimit: 100000, paymentTermsDays: 7,
     });
-    const shanti = await owner.post('/customers', { name: 'Shanti Stores', place: 'Hunsur', creditLimit: 1000, paymentTermsDays: 7 });
+    const shanti = await owner.post('/customers', { contact: { phone: '+919800000077' }, name: 'Shanti Stores', place: 'Hunsur', creditLimit: 1000, paymentTermsDays: 7 });
     const farmer = await owner.post('/farmers', { name: 'Ganesh Farm', place: 'Hunsur', contact: { phone: '9900112233' } });
 
     // A graded lot of [qty] at ₹20/kg from Ganesh Farm — one per order (lots are reserved whole).

@@ -57,6 +57,7 @@
     <string name="pin_mismatch">ಎರಡು PIN ಗಳು ಹೊಂದುತ್ತಿಲ್ಲ.</string>
     <string name="pin_weak">ಊಹಿಸಲು ಕಷ್ಟವಾದ PIN ಆಯ್ಕೆಮಾಡಿ — ಪುನರಾವರ್ತಿತ ಅಥವಾ ಸತತ ಅಂಕಿಗಳು ಬೇಡ.</string>
     <string name="pin_failed">PIN ಉಳಿಸಲಾಗಲಿಲ್ಲ. ಇಂಟರ್ನೆಟ್ ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.</string>
+    <string name="pin_refused">PIN ಉಳಿಸಲಾಗಲಿಲ್ಲ — Morbeez ಅದನ್ನು ನಿರಾಕರಿಸಿತು. ನಂತರ ಪ್ರಯತ್ನಿಸಿ, ಅಥವಾ ಮಾಲೀಕರನ್ನು ಕೇಳಿ.</string>
     <string name="not_now">ಈಗ ಬೇಡ</string>
 
     <string name="route_title">ಇಂದಿನ ಮಾರ್ಗ</string>
@@ -231,6 +232,16 @@
         <item quantity="one">ಆನ್‌ಲೈನ್ · %d ಕಳುಹಿಸಲು ಬಾಕಿ</item>
         <item quantity="other">ಆನ್‌ಲೈನ್ · %d ಕಳುಹಿಸಲು ಬಾಕಿ</item>
     </plurals>
+    <plurals name="office_read_only_waiting">
+        <item quantity="one">ಕಚೇರಿ ಬದಲಾವಣೆಗಳನ್ನು ಸ್ವೀಕರಿಸುತ್ತಿಲ್ಲ · %d ಬಾಕಿ</item>
+        <item quantity="other">ಕಚೇರಿ ಬದಲಾವಣೆಗಳನ್ನು ಸ್ವೀಕರಿಸುತ್ತಿಲ್ಲ · %d ಬಾಕಿ</item>
+    </plurals>
+    <plurals name="office_error_waiting">
+        <item quantity="one">ಕಚೇರಿ ಸ್ವೀಕರಿಸಲಿಲ್ಲ · %d ಬಾಕಿ</item>
+        <item quantity="other">ಕಚೇರಿ ಸ್ವೀಕರಿಸಲಿಲ್ಲ · %d ಬಾಕಿ</item>
+    </plurals>
+    <string name="sync_held_read_only">ಕಚೇರಿ ಈಗ ಬದಲಾವಣೆಗಳನ್ನು ಸ್ವೀಕರಿಸುತ್ತಿಲ್ಲ: %1$s ನೀವು ದಾಖಲಿಸಿದ್ದೆಲ್ಲವೂ ಈ ಫೋನ್‌ನಲ್ಲಿ ಸುರಕ್ಷಿತವಾಗಿದೆ; ಮಾಲೀಕರು Morbeez ನವೀಕರಿಸಿದ ತಕ್ಷಣ ತಾನಾಗಿ ಕಳುಹಿಸಲಾಗುತ್ತದೆ. ಸೈನ್ ಔಟ್ ಮಾಡಬೇಡಿ.</string>
+    <string name="sync_held_office_error">ಕಚೇರಿ ಸಂಪರ್ಕದಲ್ಲಿದೆ, ಆದರೆ ಬಾಕಿಯಿರುವುದನ್ನು ಸ್ವೀಕರಿಸಲಿಲ್ಲ: %1$s ಇದು ತಾನಾಗಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸುತ್ತದೆ. ಮುಂದುವರಿದರೆ ಚಾಟ್‌ನಲ್ಲಿ ಕಚೇರಿಗೆ ತಿಳಿಸಿ.</string>
     <plurals name="offline_waiting">
         <item quantity="one">ಆಫ್‌ಲೈನ್ · %d ಈ ಫೋನ್‌ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ</item>
         <item quantity="other">ಆಫ್‌ಲೈನ್ · %d ಈ ಫೋನ್‌ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ</item>
@@ -951,7 +962,7 @@
     <string name="req_limit_amount">ಕೇಳುವ ಮಿತಿ</string>
     <string name="req_customer_hint">ದಾರಿಯಲ್ಲಿ ಕಂಡ ಅಂಗಡಿ. ಕಚೇರಿ ಒಪ್ಪಿದರೆ ಸೇರಿಸುತ್ತದೆ.</string>
     <string name="req_shop_name">ಅಂಗಡಿಯ ಹೆಸರು</string>
-    <string name="req_shop_phone">ಫೋನ್ (ಐಚ್ಛಿಕ)</string>
+    <string name="req_shop_phone">ಫೋನ್</string>
     <string name="req_phone_ten">ಹತ್ತು ಅಂಕಿಗಳು, ಉದಾ. 98000 00011</string>
     <string name="req_shop_place">ಹಳ್ಳಿ ಅಥವಾ ಪಟ್ಟಣ (ಐಚ್ಛಿಕ)</string>
     <string name="req_shop_address">ವಿಳಾಸ (ಐಚ್ಛಿಕ)</string>

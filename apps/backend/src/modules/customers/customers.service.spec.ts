@@ -101,7 +101,7 @@ describe('CustomersService', () => {
   it('create() writes the entity and an audit "create" entry in the same transaction', async () => {
     repo.createWithClient.mockResolvedValue(mockCustomer);
 
-    await service.create('tenant-1', 'user-1', { name: 'Test Restaurant' });
+    await service.create('tenant-1', 'user-1', { contact: { phone: '+919800000077' }, name: 'Test Restaurant' });
 
     expect(db.withTenant).toHaveBeenCalledWith('tenant-1', expect.any(Function));
     // F6: the terms it starts with are its first dated version.
@@ -201,6 +201,25 @@ describe('CustomersService', () => {
 
   // The client (20 Nov 2026): name, contact person, phone, GPS location, landmark, shop front photo.
   describe('customer onboarding', () => {
+    it('a new customer gives their phone — 10 digits or more, kept as typed; a phone they have is changed, never taken away', async () => {
+      repo.createWithClient.mockResolvedValue(mockCustomer);
+      await expect(service.create('tenant-1', 'user-1', { name: 'Hotel Sagar' })).rejects.toThrow('Enter the customer’s phone number.');
+      await expect(service.create('tenant-1', 'user-1', { name: 'Hotel Sagar', contact: { person: 'Ravi', phone: '  ' } })).rejects.toThrow(/phone number/);
+      await expect(service.create('tenant-1', 'user-1', { name: 'Hotel Sagar', contact: { phone: '98450' } })).rejects.toThrow(/all 10 digits/);
+      expect(repo.createWithClient).not.toHaveBeenCalled();
+      await service.create('tenant-1', 'user-1', { name: 'Hotel Sagar', contact: { phone: '0821 2345678' } });
+      expect(repo.createWithClient).toHaveBeenCalledWith(expect.anything(), 'tenant-1', 'user-1', expect.objectContaining({ contact: { phone: '0821 2345678' } }));
+
+      repo.findByIdWithClient.mockResolvedValue({ ...mockCustomer, contact: { phone: '98450 12345' } });
+      await expect(service.update('tenant-1', 'user-1', mockCustomer.id, { version: 1, contact: { person: 'Ravi' } })).rejects.toThrow(/phone number/);
+      expect(repo.updateWithClient).not.toHaveBeenCalled();
+      // Saved before phones were asked for: edited without one until it's given.
+      repo.findByIdWithClient.mockResolvedValue({ ...mockCustomer, contact: {} });
+      repo.updateWithClient.mockResolvedValue(mockCustomer);
+      await service.update('tenant-1', 'user-1', mockCustomer.id, { version: 1, contact: { person: 'Ravi' } });
+      expect(repo.updateWithClient).toHaveBeenCalled();
+    });
+
     const pinSql = () => fakeClient.query.mock.calls.filter(([sql]) => /place_pin/.test(String(sql)));
 
     it('keeps who to ask for, the landmark and the shop’s GPS position — as its map pin, in the same transaction', async () => {
@@ -229,10 +248,10 @@ describe('CustomersService', () => {
     });
 
     it('finance cost on or off from the start — on only with a rate, kept in the first terms version', async () => {
-      await expect(service.create('tenant-1', 'user-1', { name: 'Hotel Sagar', financeChargeEnabled: true })).rejects.toThrow(/annual rate/);
+      await expect(service.create('tenant-1', 'user-1', { contact: { phone: '+919800000077' }, name: 'Hotel Sagar', financeChargeEnabled: true })).rejects.toThrow(/annual rate/);
       expect(repo.createWithClient).not.toHaveBeenCalled();
       repo.createWithClient.mockResolvedValue(mockCustomer);
-      await service.create('tenant-1', 'user-1', { name: 'Hotel Sagar', financeChargeEnabled: true, financeChargeRateAnnual: 18, financeChargeGraceDays: 3 });
+      await service.create('tenant-1', 'user-1', { contact: { phone: '+919800000077' }, name: 'Hotel Sagar', financeChargeEnabled: true, financeChargeRateAnnual: 18, financeChargeGraceDays: 3 });
       expect(repo.createWithClient).toHaveBeenCalledWith(
         fakeClient,
         'tenant-1',
@@ -241,19 +260,19 @@ describe('CustomersService', () => {
       );
       expect(repo.recordTermsVersionWithClient).toHaveBeenCalledWith(fakeClient, mockCustomer.id, 'created', 'user-1');
       repo.createWithClient.mockClear();
-      await service.create('tenant-1', 'user-1', { name: 'Cash Mess' });
+      await service.create('tenant-1', 'user-1', { contact: { phone: '+919800000077' }, name: 'Cash Mess' });
       expect(repo.createWithClient).toHaveBeenCalledWith(fakeClient, 'tenant-1', 'user-1', expect.objectContaining({ financeChargeEnabled: false, financeChargeRateAnnual: 0 }));
     });
 
     it('a customer without a location has no pin', async () => {
       repo.createWithClient.mockResolvedValue(mockCustomer);
-      await service.create('tenant-1', 'user-1', { name: 'Walk-in Mess' });
+      await service.create('tenant-1', 'user-1', { contact: { phone: '+919800000077' }, name: 'Walk-in Mess' });
       expect(pinSql()).toHaveLength(0);
     });
 
     it('half a location, or 0, 0 (a phone with no fix), is refused before anything is written', async () => {
-      await expect(service.create('tenant-1', 'user-1', { name: 'Hotel Sagar', latitude: 12.31 })).rejects.toThrow(/both the latitude and the longitude/);
-      await expect(service.create('tenant-1', 'user-1', { name: 'Hotel Sagar', latitude: 0, longitude: 0 })).rejects.toThrow(/0, 0/);
+      await expect(service.create('tenant-1', 'user-1', { contact: { phone: '+919800000077' }, name: 'Hotel Sagar', latitude: 12.31 })).rejects.toThrow(/both the latitude and the longitude/);
+      await expect(service.create('tenant-1', 'user-1', { contact: { phone: '+919800000077' }, name: 'Hotel Sagar', latitude: 0, longitude: 0 })).rejects.toThrow(/0, 0/);
       await expect(service.update('tenant-1', 'user-1', mockCustomer.id, { version: 1, longitude: 76.64 })).rejects.toBeInstanceOf(BadRequestException);
       expect(repo.createWithClient).not.toHaveBeenCalled();
       expect(repo.updateWithClient).not.toHaveBeenCalled();
@@ -277,10 +296,10 @@ describe('CustomersService', () => {
 
     it('taking their order: AI call and WhatsApp on unless switched off; a time to call, kept, cleared, or left alone', async () => {
       repo.createWithClient.mockResolvedValue(mockCustomer);
-      await service.create('tenant-1', 'user-1', { name: 'Cash Mess' });
+      await service.create('tenant-1', 'user-1', { contact: { phone: '+919800000077' }, name: 'Cash Mess' });
       expect(repo.createWithClient).toHaveBeenCalledWith(fakeClient, 'tenant-1', 'user-1', expect.objectContaining({ doNotCall: false, whatsappOrders: true, callTime: null }));
       repo.createWithClient.mockClear();
-      await service.create('tenant-1', 'user-1', { name: 'Hotel Sagar', doNotCall: true, whatsappOrders: false, callTime: '07:30' });
+      await service.create('tenant-1', 'user-1', { contact: { phone: '+919800000077' }, name: 'Hotel Sagar', doNotCall: true, whatsappOrders: false, callTime: '07:30' });
       expect(repo.createWithClient).toHaveBeenCalledWith(fakeClient, 'tenant-1', 'user-1', expect.objectContaining({ doNotCall: true, whatsappOrders: false, callTime: '07:30' }));
 
       repo.findByIdWithClient.mockResolvedValue(mockCustomer);

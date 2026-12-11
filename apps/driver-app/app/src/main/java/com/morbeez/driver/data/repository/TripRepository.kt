@@ -674,7 +674,8 @@ class TripRepository @Inject constructor(
 
     /** "40 kg"; eggs as trays and eggs: "9 trays (270 eggs)". */
     private fun quantityLabel(item: StopItemResponse): String {
-        val q = item.quantity.trimEnd('0').trimEnd('.')
+        // "200.000" → "200", "12.500" → "12.5" — and "200" stays 200: only decimals lose their zeros.
+        val q = if ('.' in item.quantity) item.quantity.trimEnd('0').trimEnd('.') else item.quantity
         val pack = item.packSize
         if (item.kind != "egg" || pack == null || pack <= 0) return "$q ${item.uom}"
         val pieces = item.quantity.toDoubleOrNull()?.toLong() ?: return "$q ${res.getString(R.string.eggs)}"

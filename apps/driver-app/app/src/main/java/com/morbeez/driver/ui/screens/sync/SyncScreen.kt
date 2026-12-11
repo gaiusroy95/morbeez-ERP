@@ -57,6 +57,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
+import com.morbeez.driver.data.sync.SyncNotice
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -73,6 +74,8 @@ data class SyncUiState(
     val failedPhotos: List<PendingPhotoEntity> = emptyList(),
     /** Each refused action as the driver reads it — "Collection — ₹600 cash, Hotel Sagar" — by its key. */
     val described: Map<String, String> = emptyMap(),
+    /** Why what's waiting isn't reaching the office, though it's reachable (SyncNotice). */
+    val notice: SyncNotice.Notice? = null,
 )
 
 /** What the driver can do about a refused action (D8). */
@@ -89,6 +92,7 @@ class SyncViewModel @Inject constructor(
     private val trips: TripRepository,
     private val queue: QueueRepository,
     network: NetworkMonitor,
+    notice: SyncNotice,
 ) : ViewModel() {
     private val isSyncing = WorkManager.getInstance(appContext)
         .getWorkInfosForUniqueWorkFlow(SyncWorker.NOW_WORK_NAME)
@@ -98,14 +102,19 @@ class SyncViewModel @Inject constructor(
 
     private val refused = combine(trips.observeFailedOperations(), queue.observeFailedPhotos(), described) { ops, photos, words -> Triple(ops, photos, words) }
 
+    private val day = combine(trips.observeDay(), notice.current) { day, held -> day to held }
+
     val state: StateFlow<SyncUiState> = combine(
         network.online,
         isSyncing,
         trips.observePendingCount(),
         refused,
-        trips.observeDay(),
-    ) { online, syncing, waiting, (failed, photos, words), day ->
-        SyncUiState(LinkState(online, syncing, waiting + failed.size, failed.size + photos.size), failed, day?.refreshedAt, day?.lastOdometerKm, photos, words)
+        day,
+    ) { online, syncing, waiting, (failed, photos, words), (day, held) ->
+        SyncUiState(
+            LinkState(online, syncing, waiting + failed.size, failed.size + photos.size, held?.kind),
+            failed, day?.refreshedAt, day?.lastOdometerKm, photos, words, held,
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SyncUiState())
 
     fun syncNow() = SyncWorker.requestNow(appContext)
@@ -191,8 +200,18 @@ internal fun SyncContent(
         }
         Callout(stringResource(R.string.sync_explainer), Tone.Active, Glyph.Sync)
 
+        // Reachable, but the office isn't taking it — the reason in the office's own words (the client, 12 Dec 2026).
+        val held = state.notice?.takeIf { state.link.waiting > 0 }
+        held?.let {
+            val text = when (it.kind) {
+                SyncNotice.Kind.READ_ONLY -> stringResource(R.string.sync_held_read_only, it.reason)
+                SyncNotice.Kind.OFFICE_ERROR -> stringResource(R.string.sync_held_office_error, it.reason)
+            }
+            Callout(text, Tone.Attention, Glyph.Warning)
+        }
+
         if (state.failed.isEmpty() && state.failedPhotos.isEmpty()) {
-            Callout(stringResource(R.string.nothing_stuck), Tone.Good, Glyph.Check)
+            if (held == null) Callout(stringResource(R.string.nothing_stuck), Tone.Good, Glyph.Check)
         } else {
             Eyebrow(stringResource(R.string.needs_attention), modifier = Modifier.padding(start = 4.dp, top = 4.dp))
             Callout(stringResource(R.string.refused_explainer), Tone.Attention, Glyph.Warning)

@@ -5,6 +5,10 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import com.morbeez.driver.data.i18n.AppLanguage
@@ -29,6 +33,12 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var tokenStore: TokenStore
     @Inject lateinit var modeStore: AppModeStore
 
+    // Counts "open the driver screens" from owner mode: a driver who signed in under Owner.
+    private var openDriverRequests by mutableIntStateOf(0)
+    private val ownerMode = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == OwnerActivity.RESULT_OPEN_DRIVER) openDriverRequests++
+    }
+
     // Every screen speaks the language chosen on this phone.
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLanguage.wrap(newBase))
@@ -42,7 +52,8 @@ class MainActivity : ComponentActivity() {
                     MorbeezNavGraph(
                         tokenStore = tokenStore,
                         modeStore = modeStore,
-                        onOpenOwner = { startActivity(Intent(this, OwnerActivity::class.java)) },
+                        onOpenOwner = { ownerMode.launch(Intent(this, OwnerActivity::class.java)) },
+                        openDriverRequests = openDriverRequests,
                     )
                 }
             }

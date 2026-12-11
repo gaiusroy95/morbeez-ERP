@@ -52,9 +52,9 @@ async function signIn(browser, cookieLang) {
   check('a language outside en/ml/kn/ta is refused', bad.status === 400, String(bad.status));
 
   // ---- A customer's preferred language ----
-  const created = await call('POST', '/customers', { name: `Lang ${stamp}`, preferredLanguage: 'ml' });
+  const created = await call('POST', '/customers', { contact: { phone: '+919800000077' }, name: `Lang ${stamp}`, preferredLanguage: 'ml' });
   check('a new customer keeps Malayalam', created.status === 201 && created.body.preferredLanguage === 'ml', `${created.status} ${created.body?.preferredLanguage}`);
-  const plain = await call('POST', '/customers', { name: `Plain ${stamp}` });
+  const plain = await call('POST', '/customers', { contact: { phone: '+919800000077' }, name: `Plain ${stamp}` });
   check('without a choice a customer is English', plain.body?.preferredLanguage === 'en', plain.body?.preferredLanguage);
   const updated = await call('PATCH', `/customers/${created.body.id}`, { version: created.body.version, preferredLanguage: 'ta' });
   check('the owner changes it to Tamil', updated.status === 200 && updated.body.preferredLanguage === 'ta', `${updated.status} ${updated.body?.preferredLanguage}`);

@@ -288,6 +288,48 @@ box, the switches and time saved and shown); `integrations-e2e` (a WhatsApp
 message from a customer with WhatsApp orders off, then read again once on;
 the time to call on AI Calling; a bad time refused).
 
+**One New customer form, phone required, drivers sent to Driver (the client,
+11 Dec 2026).** "New customer phone number mandatory. Photo location. I think
+from delivery order showing different customer forms." And a driver who signed
+in under Owner saw the owner app ("Your role doesn't include the dashboard").
+- *One form.* The delivery order's "Create new customer" opened a short form
+  (name, phone, place, address, language, credit) without the GPS location,
+  shop photo, contact person or route. It now opens the same New customer form
+  as the Customers page (`components/customers/CustomerForm.tsx`), with what
+  was typed as the name; the new customer comes back chosen on the order. The
+  short form (`QuickAddCustomer`) is gone.
+- *Phone required.* A new customer can't be added without a phone, 10 digits
+  or more, kept as typed (a landline with its STD code too) — in the form and
+  in `POST /customers`. A customer's phone can be changed but not taken away;
+  one saved earlier without a phone can still be edited until it's given. The
+  driver app's "new customer" request asks for the phone too; one already
+  queued on an older app is approved as sent.
+- *Drivers under Owner.* A sign-in whose only role is Driver gets no owner
+  screens: the owner app shows "This is a driver's sign-in". In the Morbeez
+  app a button signs the web app out and opens the driver sign-in (the app
+  catches `/open-driver-app`, and Driver is what the phone opens from then
+  on); in a browser it says to use the app and choose Driver. An owner who
+  also drives keeps the owner app.
+Proof: `customers.service.spec` (phone required, 10 digits, never taken away,
+older customers); `RequestLogicTest` (driver request needs the phone);
+`customer-onboarding-e2e` (the API rules, the phone asked for in the form, the
+same form from a delivery order with GPS and the customer chosen on the order,
+a driver's sign-in in a browser and in the app).
+
+**Driver app: "not syncing", sign-out closing the app (the client, 12 Dec
+2026).** The business's free trial had ended, so every record the phone sent
+was answered 402; the sync engine rightly kept them, but said nothing — the
+Sync screen read "Nothing is stuck" with three waiting for hours. Now the
+engine notes why it is held up (`SyncNotice`: the trial ended, or an office
+error it may get over, in the office's own words) and clears it once anything
+gets through; the status line says "Office not taking changes · 3 waiting" and
+the Sync screen gives the reason and "don't sign out". Signing out crashed the
+app every time (Room's `clearAllTables()` on the main thread) — now off it.
+The trial lock also lets through a phone's PIN and its sync report (the owner
+sees the waiting work). A whole-number quantity no longer loses its zeros
+("200" showed as "2"). Proof: `RefusalTest`, `trial-access.spec`,
+`signup-trial-e2e` (PIN after the trial), redesign chain green.
+
 ---
 
 ## 4. The phases

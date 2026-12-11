@@ -23,9 +23,9 @@ class RequestLogicTest {
         assertNull(RequestLogic.amountOf(RequestForm(kind = "credit_limit", amount = "-5")))
     }
 
-    @Test fun `a new customer needs a name, and a phone only if one is given`() {
-        assertFalse(RequestLogic.ready(RequestForm(kind = "new_customer", name = "S", reason = "new shop")))
-        assertTrue(RequestLogic.ready(RequestForm(kind = "new_customer", name = "Sri Krishna Stores", reason = "new shop")))
+    @Test fun `a new customer needs a name and their phone`() {
+        assertFalse(RequestLogic.ready(RequestForm(kind = "new_customer", name = "S", phone = "98000 00041", reason = "new shop")))
+        assertFalse(RequestLogic.ready(RequestForm(kind = "new_customer", name = "Sri Krishna Stores", reason = "new shop")))
         assertFalse(RequestLogic.ready(RequestForm(kind = "new_customer", name = "Sri Krishna Stores", phone = "12345", reason = "new shop")))
         assertTrue(RequestLogic.ready(RequestForm(kind = "new_customer", name = "Sri Krishna Stores", phone = "98000 00041", reason = "new shop")))
     }

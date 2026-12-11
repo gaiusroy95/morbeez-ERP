@@ -52,6 +52,21 @@ export function locationOf(dto: { latitude?: number | null; longitude?: number |
 }
 
 /** The contact details as kept: trimmed, blanks left out. */
+/**
+ * A customer's phone (the client, 11 Dec 2026: "New customer phone number
+ * mandatory"): kept as typed — a landline with its STD code too — with 10
+ * digits or more. Required when the owner adds a customer, and a phone a
+ * customer has can be changed but not taken away; one saved before this
+ * without a phone may stay so until it's given.
+ */
+function checkPhone(phone: string | undefined, required: boolean): void {
+  if (!phone) {
+    if (required) throw new BadRequestException('Enter the customer’s phone number.');
+    return;
+  }
+  if (phone.replace(/\D/g, '').length < 10) throw new BadRequestException('That phone number looks incomplete — give all 10 digits.');
+}
+
 function contactOf(contact: CustomerContactDto | undefined): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [key, value] of Object.entries(contact ?? {})) {
@@ -196,6 +211,9 @@ export class CustomersService {
   }
 
   async create(tenantId: string, actorUserId: string, dto: CreateCustomerDto): Promise<CustomerRecord> {
+    // The owner adding one. A customer a driver met on the road (createWithClient, D10) comes from the
+    // driver app, which asks for the phone; a request already queued on an older app is approved as sent.
+    checkPhone(contactOf(dto.contact).phone, true);
     if (dto.routeId) await this.routes.assertUsable(tenantId, dto.routeId);
     return this.db.withTenant(tenantId, (client) => this.createWithClient(client, tenantId, actorUserId, dto));
   }
@@ -254,6 +272,7 @@ export class CustomersService {
       const before = await this.customers.findByIdWithClient(client, id);
       if (!before) throw new NotFoundException('Customer not found');
       const pinBefore = location === undefined ? undefined : await placePinWithClient(client, 'customer', id);
+      if (dto.contact) checkPhone(contactOf(dto.contact).phone, Boolean(before.contact.phone?.trim()));
 
       // Left out: kept. Sent as null or blank: cleared.
       let after = await this.customers.updateWithClient(client, id, dto.version, {

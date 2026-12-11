@@ -2246,6 +2246,45 @@ button {
   min-width: 0;
 }
 
+/* The box, and "＋ New" beside it when the list can add (the client, 12 Dec 2026). */
+.picker-row {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.picker-row .picker-trigger {
+  flex: 1;
+  min-width: 0;
+}
+
+.picker-new {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px dashed var(--primary);
+  border-radius: var(--radius-sm);
+  background: var(--primary-tint);
+  color: var(--primary);
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.line-row .picker-new {
+  min-height: 38px;
+  padding: 0 10px;
+}
+
+.picker-new:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+
 .picker-trigger {
   display: flex;
   align-items: center;

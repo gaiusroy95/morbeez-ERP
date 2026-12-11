@@ -317,6 +317,10 @@ fun LinkLine(link: LinkState, onDark: Boolean = true) {
         link.syncing -> Fresh.accent to stringResource(R.string.syncing)
         !link.online && link.waiting > 0 -> Fresh.warningBright to pluralStringResource(R.plurals.offline_waiting, link.waiting, link.waiting)
         !link.online -> Fresh.warningBright to stringResource(R.string.offline)
+        // Online, yet nothing leaves: say so, not "Online · 3 to send" (the client, 12 Dec 2026).
+        link.waiting > 0 && link.held == com.morbeez.driver.data.sync.SyncNotice.Kind.READ_ONLY ->
+            Fresh.warningBright to pluralStringResource(R.plurals.office_read_only_waiting, link.waiting, link.waiting)
+        link.waiting > 0 && link.held != null -> Fresh.warningBright to pluralStringResource(R.plurals.office_error_waiting, link.waiting, link.waiting)
         link.waiting > 0 -> Fresh.accent to pluralStringResource(R.plurals.online_waiting, link.waiting, link.waiting)
         else -> Fresh.accent to stringResource(R.string.online)
     }
