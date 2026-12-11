@@ -33,11 +33,14 @@ export class TripIncentivesService {
     const facts = await this.repo.factsWithClient(client, tripId);
     if (!facts) return null;
     const { employeeId, vehicleId, workDate, ...trip } = facts;
-    const rules = await this.payroll.incentiveRulesWithClient(client);
+    // The driver's own rules where the owner set them, else the company's.
+    const rules = await this.payroll.incentiveRulesWithClient(client, employeeId);
     if (!rules.rules.some((r) => r.enabled)) return { employeeId, workDate, lines: [] };
     const dayPay = await this.payroll.dayPayWithClient(client, employeeId, workDate);
     const mileage = await this.fleet.mileageForTripWithClient(client, vehicleId, tripId);
-    return { employeeId, workDate, lines: incentivesOf({ ...trip, outcome, dayPay, mileage }, rules) };
+    const target = await this.fleet.mileageTargetWithClient(client, vehicleId);
+    const vehicleTarget = target ? { expectedKmPerLitre: target.expectedKmPerLitre, minimumKmPerLitre: target.minimumKmPerLitre, tiers: target.tiers } : null;
+    return { employeeId, workDate, lines: incentivesOf({ ...trip, outcome, dayPay, mileage, vehicleTarget }, rules) };
   }
 
   /** At the owner's close, inside its transaction: worked out once and kept — later changes to the rules don't rewrite it. */

@@ -32,6 +32,7 @@ import {
   AssignmentRecord,
   EarningsPreview,
   DriverIncentiveSettings,
+  DriverOwnIncentives,
   IncentiveRule,
   MinimumWageRate,
   PayrollSettings,
@@ -46,6 +47,7 @@ import {
   EarningsQueryDto,
   EndRuleDto,
   DriverIncentivesDto,
+  DriverOwnIncentivesDto,
   IncentiveRuleDto,
   ListAssignmentsQueryDto,
   ListSettlementsQueryDto,
@@ -137,6 +139,24 @@ export class PayrollController {
     @Body() dto: LoginLinkDto,
   ): Promise<LoginLink> {
     return this.access.loginLink(user.tenantId, user.userId, id, dto.phone ?? null);
+  }
+
+  /** A driver's incentive rules: their own where set, else the company's (the client, 12 Dec 2026). */
+  @Get('workers/:id/incentives')
+  @RequirePermissions('payroll:read')
+  driverOwnIncentives(@CurrentUser() user: AuthContext, @Param('id', ParseUUIDPipe) id: string): Promise<DriverOwnIncentives> {
+    return this.payroll.getDriverOwnIncentives(user.tenantId, id);
+  }
+
+  /** Saved as a whole; no rules: back on the company's. */
+  @Put('workers/:id/incentives')
+  @RequirePermissions('payroll:configure')
+  saveDriverOwnIncentives(
+    @CurrentUser() user: AuthContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: DriverOwnIncentivesDto,
+  ): Promise<DriverOwnIncentives> {
+    return this.payroll.saveDriverOwnIncentives(user.tenantId, user.userId, id, dto);
   }
 
   /** States and union territories by their 2-digit code — for work locations and minimum wages. */

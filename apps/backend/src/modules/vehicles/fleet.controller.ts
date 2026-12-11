@@ -26,6 +26,8 @@ import {
   RecordHireBillDto,
   RecordMaintenanceDto,
   RunDepreciationDto,
+  RemoveMileageTargetDto,
+  VehicleMileageTargetDto,
   VehicleProfileDto,
 } from './dto/fleet.dto';
 
@@ -71,6 +73,18 @@ export class FleetController {
   @RequirePermissions('vehicles:write')
   saveProfile(@CurrentUser() user: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: VehicleProfileDto): Promise<VehicleDetail> {
     return this.fleet.saveProfile(user.tenantId, user.userId, id, dto);
+  }
+
+  @Put('vehicles/:id/mileage-target')
+  @RequirePermissions('vehicles:write')
+  saveMileageTarget(@CurrentUser() user: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: VehicleMileageTargetDto): Promise<VehicleDetail> {
+    return this.fleet.saveMileageTarget(user.tenantId, user.userId, id, dto);
+  }
+
+  @Post('vehicles/:id/mileage-target/remove')
+  @RequirePermissions('vehicles:write')
+  removeMileageTarget(@CurrentUser() user: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: RemoveMileageTargetDto): Promise<VehicleDetail> {
+    return this.fleet.removeMileageTarget(user.tenantId, user.userId, id, dto);
   }
 
   // ---- FASTag ----

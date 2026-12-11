@@ -43,6 +43,7 @@ const baseProduct: ProductRecord = {
   packSize: null,
   lossTolerancePct: null,
   unitWeightKg: null,
+  qualityBands: null,
   status: 'active',
   version: 1,
   createdAt: new Date(),

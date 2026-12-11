@@ -21,6 +21,7 @@ import { useFleetVehicle, useHireSuggestion } from '@/lib/hooks/use-fleet';
 import { formatDate, formatMoney, formatQuantity } from '@/lib/format';
 import { firstError, optionalText, parseDecimal, parseMoney, parseOptionalMoney, parseQuantity, parseWholeNumber } from '@/lib/parse';
 import { FastagSection } from './Fastag';
+import { StepsEditor, stepsToTiers, stepsValid, tiersToSteps, type Step } from '@/components/people/DriverIncentives';
 
 // What a fleet write moves: the fleet views, the vehicle pick-lists (a
 // disposal takes one off the road), and the money views it posted to.
@@ -131,6 +132,7 @@ export function VehiclesTable({
 
 type Dialog =
   | 'profile'
+  | 'mileage'
   | 'fuel'
   | 'maintenance'
   | 'document'
@@ -188,6 +190,12 @@ export function VehiclePanel({
           ['Year', data.manufactureYear ? String(data.manufactureYear) : '—'],
           ['Fuel', data.fuelType],
           ['Capacity', formatQuantity(data.capacityKg, 'kg')],
+          [
+            'Mileage target',
+            data.mileageTarget
+              ? `${Number(data.mileageTarget.expectedKmPerLitre)} km/l${data.mileageTarget.minimumKmPerLitre ? `, at least ${Number(data.mileageTarget.minimumKmPerLitre)}` : ''}${data.mileageTarget.tiers ? ', its own slabs' : ''}`
+              : "The company's",
+          ],
           ['Odometer', data.lastOdometerKm !== null ? `${data.lastOdometerKm.toLocaleString('en-IN')} km` : '—'],
           ['Next service', due ? [due.date ? formatDate(due.date) : null, due.km ? `${due.km.toLocaleString('en-IN')} km` : null].filter(Boolean).join(' or ') + (due.overdue ? ' — overdue' : '') : '—'],
           ...(owned
@@ -217,6 +225,9 @@ export function VehiclePanel({
               </button>
               <button type="button" className="button" onClick={() => setDialog('profile')}>
                 Edit details
+              </button>
+              <button type="button" className="button" onClick={() => setDialog('mileage')}>
+                Mileage target
               </button>
             </>
           )}
@@ -427,6 +438,7 @@ export function VehiclePanel({
       )}
 
       {dialog === 'profile' && <ProfileDialog vehicle={data} onClose={close} />}
+      {dialog === 'mileage' && <MileageTargetDialog vehicle={data} onClose={close} />}
       {dialog === 'fuel' && <FuelDialog vehicle={data} currency={currency} today={today} onClose={close} />}
       {dialog === 'maintenance' && <MaintenanceDialog vehicle={data} currency={currency} today={today} onClose={close} />}
       {dialog === 'document' && <DocumentDialog vehicle={data} currency={currency} onClose={close} />}
@@ -490,6 +502,71 @@ export function AddVehicleDialog({ onClose, onAdded }: { onClose: () => void; on
           </select>
         )}
       </Field>
+    </FormDialog>
+  );
+}
+
+/**
+ * The vehicle's own mileage target for the driver's mileage incentive
+ * (driver incentives V2, the client 11 Dec 2026): the km/l it should do, the
+ * least it must do to earn anything, and — optionally — its own slabs.
+ * Without one, the company's target and slabs apply. A change applies to
+ * trips closed after it.
+ */
+function MileageTargetDialog({ vehicle, onClose }: { vehicle: VehicleDetail; onClose: () => void }) {
+  const current = vehicle.mileageTarget;
+  const [expected, setExpected] = useState(current ? String(Number(current.expectedKmPerLitre)) : '');
+  const [minimum, setMinimum] = useState(current?.minimumKmPerLitre ? String(Number(current.minimumKmPerLitre)) : '');
+  const [own, setOwn] = useState(!!current?.tiers);
+  const [steps, setSteps] = useState<Step[]>(
+    tiersToSteps(current?.tiers ?? [
+      { fromPct: 80, payoutPct: 50 },
+      { fromPct: 90, payoutPct: 75 },
+      { fromPct: 100, payoutPct: 100 },
+      { fromPct: 110, payoutPct: 125 },
+    ]),
+  );
+  const [problem, setProblem] = useState<string | null>(null);
+  const save = useAction((body: unknown) => apiSend('PUT', `fleet/vehicles/${vehicle.vehicleId}/mileage-target`, body), FLEET_WRITES, onClose);
+  const remove = useAction(() => apiSend('POST', `fleet/vehicles/${vehicle.vehicleId}/mileage-target/remove`, { version: current?.version }), FLEET_WRITES, onClose);
+  return (
+    <FormDialog
+      title={`Mileage target — ${vehicle.registrationNumber}`}
+      description={<p>For the driver&apos;s mileage incentive: judged on each full tank. Without its own, the company&apos;s target and slabs apply.</p>}
+      submitLabel="Save"
+      pending={save.isPending || remove.isPending}
+      error={problem ?? save.error ?? remove.error}
+      onClose={onClose}
+      onSubmit={() => {
+        const e = parseDecimal(expected, 'the expected km/l', { decimals: 2, positive: true, max: 100 });
+        if (!e.ok) return setProblem(e.error);
+        const m = minimum.trim() ? parseDecimal(minimum, 'the minimum km/l', { decimals: 2, positive: true, max: 100 }) : null;
+        if (m && !m.ok) return setProblem(m.error);
+        if (m && m.ok && m.value > e.value) return setProblem('The minimum can\'t be above the expected km/l.');
+        if (own && !stepsValid(steps, 1000)) return setProblem('Slabs: each from a higher % than the one before.');
+        setProblem(null);
+        save.mutate({ version: current?.version ?? 0, expectedKmPerLitre: e.value, minimumKmPerLitre: m && m.ok ? m.value : null, tiers: own ? stepsToTiers(steps) : null });
+      }}
+    >
+      <Field label="Expected km per litre">{(p) => <input {...p} inputMode="decimal" value={expected} onChange={(e) => setExpected(e.target.value)} placeholder="9.5" />}</Field>
+      <Field label="Minimum km per litre (optional)" hint="Below it, no mileage incentive">
+        {(p) => <input {...p} inputMode="decimal" value={minimum} onChange={(e) => setMinimum(e.target.value)} placeholder="7.5" />}
+      </Field>
+      <label className="checkbox-row form-wide">
+        <input type="checkbox" checked={own} onChange={(e) => setOwn(e.target.checked)} /> Its own slabs (else the company&apos;s)
+      </label>
+      {own && (
+        <div className="form-wide">
+          <StepsEditor name="Mileage slab" steps={steps} onChange={setSteps} edgeLabel="From % of target" payoutLabel="Payout %" />
+        </div>
+      )}
+      {current && (
+        <div className="form-wide">
+          <button type="button" className="button button-ghost" disabled={remove.isPending} onClick={() => remove.mutate(undefined)}>
+            Use the company&apos;s target instead
+          </button>
+        </div>
+      )}
     </FormDialog>
   );
 }

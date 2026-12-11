@@ -312,12 +312,34 @@ export class CratesRepository {
 
   async insertLoss(
     client: PoolClient,
-    l: { tenantId: string; movementId: string; recovery: string; unitCharge: string; amount: string; taxAmount: string; invoiceId: string | null; entryId: string | null; reason: string; userId: string },
+    l: { tenantId: string; movementId: string; recovery: string; unitCharge: string; amount: string; taxAmount: string; invoiceId: string | null; entryId: string | null; reason: string; userId: string; cause?: string | null },
   ): Promise<string> {
     const r = await client.query<{ id: string }>(
-      `INSERT INTO crates.crate_loss (tenant_id, movement_id, recovery, unit_charge, amount, tax_amount, invoice_id, ledger_entry_id, reason, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
-      [l.tenantId, l.movementId, l.recovery, l.unitCharge, l.amount, l.taxAmount, l.invoiceId, l.entryId, l.reason, l.userId],
+      `INSERT INTO crates.crate_loss (tenant_id, movement_id, recovery, unit_charge, amount, tax_amount, invoice_id, ledger_entry_id, reason, created_by, cause)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+      [l.tenantId, l.movementId, l.recovery, l.unitCharge, l.amount, l.taxAmount, l.invoiceId, l.entryId, l.reason, l.userId, l.cause ?? null],
+    );
+    return r.rows[0].id;
+  }
+
+  /** What a missing or driver-damaged crate of this customer's recovers from the driver; null: the crate's replacement cost. */
+  async customerCrateRule(client: PoolClient, customerId: string): Promise<{ missing: string | null; damaged: string | null } | null> {
+    const r = await client.query(
+      'SELECT crate_missing_recovery::text AS missing, crate_damage_recovery::text AS damaged FROM trading_partners.customer WHERE id = $1',
+      [customerId],
+    );
+    return r.rows[0] ?? null;
+  }
+
+  /** The driver owes it: deducted at their next settlement (workforce.driver_recovery). */
+  async insertDriverRecovery(
+    client: PoolClient,
+    d: { tenantId: string; employeeId: string; tripId: string; lossId: string; amount: string; description: string; workDate: string; userId: string },
+  ): Promise<string> {
+    const r = await client.query<{ id: string }>(
+      `INSERT INTO workforce.driver_recovery (tenant_id, employee_id, trip_id, crate_loss_id, amount, description, work_date, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+      [d.tenantId, d.employeeId, d.tripId, d.lossId, d.amount, d.description, d.workDate, d.userId],
     );
     return r.rows[0].id;
   }
@@ -331,12 +353,14 @@ export class CratesRepository {
   async losses(client: PoolClient, f: { timezone: string; from: string | null; to: string | null; holderKind: string | null; holderId: string | null }): Promise<LossRecord[]> {
     const r = await client.query(
       `SELECT l.id, l.movement_id, m.from_kind, m.from_id, ${nameOf('h', 'm.from_kind')} AS holder_name, m.crate_type_id, ct.code AS crate_code,
-              m.quantity, l.recovery, l.unit_charge::text AS unit_charge, l.amount::text AS amount, l.tax_amount::text AS tax_amount,
+              m.quantity, l.recovery, l.cause, dre.name AS driver_name, l.unit_charge::text AS unit_charge, l.amount::text AS amount, l.tax_amount::text AS tax_amount,
               l.invoice_id, i.invoice_number, l.reason, m.occurred_at
        FROM crates.crate_loss l
        JOIN crates.movement m ON m.id = l.movement_id
        JOIN crates.crate_type ct ON ct.id = m.crate_type_id
        LEFT JOIN money.invoice i ON i.id = l.invoice_id
+       LEFT JOIN workforce.driver_recovery dr ON dr.crate_loss_id = l.id
+       LEFT JOIN trading_partners.employee dre ON dre.id = dr.employee_id
        ${holderJoins('h', 'm.from_kind', 'm.from_id')}
        WHERE ($2::date IS NULL OR (m.occurred_at AT TIME ZONE $1)::date >= $2) AND ($3::date IS NULL OR (m.occurred_at AT TIME ZONE $1)::date <= $3)
          AND ($4::text IS NULL OR (m.from_kind = $4 AND m.from_id IS NOT DISTINCT FROM $5::uuid))
@@ -357,6 +381,8 @@ export class CratesRepository {
       invoiceId: x.invoice_id,
       invoiceNumber: x.invoice_number,
       reason: x.reason,
+      cause: x.cause ?? null,
+      driverName: x.driver_name ?? null,
       occurredAt: x.occurred_at,
     }));
   }
@@ -370,8 +396,13 @@ export class CratesRepository {
 
   async trip(client: PoolClient, tripId: string): Promise<Row | null> {
     const r = await client.query(
-      `SELECT t.id, t.status, t.vehicle_id, v.registration_number FROM fulfilment.trip t
-       JOIN trading_partners.vehicle v ON v.id = t.vehicle_id WHERE t.id = $1`,
+      `SELECT t.id, t.status, t.vehicle_id, v.registration_number, t.number, t.driver_employee_id, e.name AS driver_name,
+              COALESCE(t.planned_date, (t.started_at AT TIME ZONE tn.timezone)::date, (t.created_at AT TIME ZONE tn.timezone)::date)::text AS work_date
+       FROM fulfilment.trip t
+       JOIN trading_partners.vehicle v ON v.id = t.vehicle_id
+       LEFT JOIN trading_partners.employee e ON e.id = t.driver_employee_id
+       CROSS JOIN (SELECT timezone FROM tenant.tenant WHERE id = current_tenant_id()) tn
+       WHERE t.id = $1`,
       [tripId],
     );
     return r.rows[0] ?? null;

@@ -190,7 +190,7 @@ export class DriverRecordsService {
       for (const tripId of await this.repo.openTripsWithClient(client, employeeId, from, today)) {
         openLines.push(...((await this.incentives.workOutWithClient(client, tripId, null))?.lines ?? []).map((l) => ({ ...l, tripId })));
       }
-      return { kept: keptRows, open: openLines, rules: (await this.payroll.incentiveRulesWithClient(client)).rules.filter((r) => r.enabled) };
+      return { kept: keptRows, open: openLines, rules: (await this.payroll.incentiveRulesWithClient(client, employeeId)).rules.filter((r) => r.enabled) };
     });
     const lines = INCENTIVE_KINDS.filter((kind) => rules.some((r) => r.kind === kind) || kept.some((k) => k.kind === kind)).map((kind) => {
       const k = kept.filter((x) => x.kind === kind);

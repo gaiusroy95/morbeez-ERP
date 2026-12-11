@@ -12,6 +12,7 @@ import type {
   TripStage,
   TripStopRecord,
   TripsBoardDay,
+  ShortfallFault,
 } from '@morbeez/shared-types';
 import { ErrorState, SkeletonLines } from '@/components/ui/Panel';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -428,6 +429,58 @@ function deliveryOutcome(delivery: NonNullable<TripStopRecord['delivery']>, t: (
   return parts.join(' · ');
 }
 
+const FAULT_LABEL: Record<ShortfallFault, string> = {
+  transport: 'Transport or handling — counts against the driver',
+  supplier: 'Supplier — not the driver',
+  customer: 'The customer — not the driver',
+};
+
+/**
+ * Before closing a trip, the owner says who caused each short or rejected
+ * delivery (driver incentives V2): only transport or handling lowers the
+ * driver's quality incentive. Unjudged, a 'damaged' shortfall counts.
+ */
+function ShortfallFaults({ tripId, stops }: { tripId: string; stops: TripStopRecord[] }) {
+  const t = useT();
+  const rows = stops.flatMap((stop) => (stop.delivery?.shortfalls ?? []).map((s) => ({ stop, s })));
+  const judge = useAction(
+    ({ id, fault }: { id: string; fault: ShortfallFault }) => apiSend('POST', `logistics/trips/${tripId}/shortfalls/${id}/fault`, { fault }),
+    TRIP_EFFECTS,
+  );
+  if (rows.length === 0) return null;
+  return (
+    <div className="shortfall-faults">
+      <h3>{t('Short deliveries — who caused them?')}</h3>
+      <p className="muted">{t('Only transport or handling lowers the driver’s quality incentive. Not marked, a damaged delivery counts against the driver.')}</p>
+      <ul className="plain-list">
+        {rows.map(({ stop, s }) => (
+          <li key={s.id}>
+            <span>
+              <strong>{stopTitle(stop, t)}</strong> ·{' '}
+              {t('{product} {delivered} of {ordered}', { product: s.productName, delivered: formatQuantity(s.delivered, s.uom), ordered: formatQuantity(s.ordered, s.uom) })} (
+              {t(SHORT_REASONS[s.reason])})
+            </span>
+            <select
+              aria-label={t('Who caused it: {product}', { product: s.productName })}
+              value={s.fault ?? ''}
+              disabled={judge.isPending}
+              onChange={(e) => e.target.value && judge.mutate({ id: s.id, fault: e.target.value as ShortfallFault })}
+            >
+              <option value="">{s.countsAgainstDriver ? t('Not marked — counts against the driver') : t('Not marked — not counted')}</option>
+              {(Object.keys(FAULT_LABEL) as ShortfallFault[]).map((k) => (
+                <option key={k} value={k}>
+                  {t(FAULT_LABEL[k])}
+                </option>
+              ))}
+            </select>
+          </li>
+        ))}
+      </ul>
+      {judge.error && <p className="form-error">{judge.error instanceof Error ? judge.error.message : String(judge.error)}</p>}
+    </div>
+  );
+}
+
 function stopTitle(stop: TripStopRecord, t: (s: string) => string): string {
   return stop.party?.name ?? (stop.stopType === 'delivery' ? t('Delivery') : t('Pickup'));
 }
@@ -540,6 +593,7 @@ function TripDetail({ tripId, onClose }: { tripId: string; onClose: () => void }
           {trip.status === 'in_progress' && trip.reviewNote && (
             <p className="action-note">{t('Returned to the driver:')} {trip.reviewNote}</p>
           )}
+          {canReconcile && (trip.status === 'completed' || trip.status === 'on_hold') && <ShortfallFaults tripId={trip.id} stops={data.stops} />}
           {canReconcile && (trip.status === 'completed' || trip.status === 'on_hold') && <TripClosure trip={trip} deposits={deposits} />}
           <ActionBar>
             {canDispatch && trip.stage === 'draft' && (

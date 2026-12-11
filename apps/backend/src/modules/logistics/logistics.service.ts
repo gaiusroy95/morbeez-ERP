@@ -59,6 +59,7 @@ import { CompletePickupStopDto } from './dto/complete-pickup-stop.dto';
 import { FarmStopsRepository } from './repositories/farm-stops.repository';
 import { farmLinesOf, loadedKgOf, rejectionTextOf } from './farm-stop';
 import { DeliveryStopsRepository } from './repositories/delivery-stops.repository';
+import { ShortfallFault } from './entities/delivery-stop.entity';
 import { qrMatches, shortfallsOf, shortfallTextOf } from './delivery-stop';
 import { CratesService } from '../crates/crates.service';
 import { TripCollectionsRepository } from './repositories/trip-collections.repository';
@@ -1833,6 +1834,34 @@ export class LogisticsService {
   /** The owner puts a submitted trip on hold — to investigate before closing. */
   async holdTrip(tenantId: string, actorUserId: string, tripId: string, dto: TripDecisionDto): Promise<TripRecord> {
     return this.ownerDecision(tenantId, actorUserId, tripId, (client) => this.trips.holdWithClient(client, tripId, dto.version, dto.note.trim()));
+  }
+
+  /**
+   * The owner's verdict on what a delivery came back short (driver incentives
+   * V2): caused in transport or handling counts against the driver's quality
+   * incentive, the supplier's or the customer's doesn't. Until the trip is
+   * closed — its incentives are worked out then and kept.
+   */
+  async judgeShortfall(tenantId: string, actorUserId: string, tripId: string, shortfallId: string, fault: ShortfallFault): Promise<{ fault: ShortfallFault }> {
+    return this.db.withTenant(tenantId, async (client) => {
+      const trip = await this.trips.findByIdWithClient(client, tripId);
+      if (!trip) throw new NotFoundException('Trip not found');
+      if (trip.status === 'reconciled' || trip.status === 'cancelled') {
+        throw new ConflictException(`A ${trip.status} trip's shortfalls can't be judged — its incentives are already settled`);
+      }
+      const judged = await this.deliveries.judgeShortfallWithClient(client, tripId, shortfallId, fault, actorUserId);
+      if (!judged) throw new NotFoundException('That shortfall is not on this trip');
+      await this.audit.record(client, {
+        tenantId,
+        actorUserId,
+        action: 'update',
+        entityType: 'delivery_shortfall',
+        entityId: shortfallId,
+        before: { fault: judged.before },
+        after: { fault },
+      });
+      return { fault };
+    });
   }
 
   /** The owner returns a submitted or held trip to the driver to correct; the driver submits again. */

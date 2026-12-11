@@ -1,5 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { Type } from 'class-transformer';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
+import { PayoutTierDto } from '../../workforce/dto/payroll.dto';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const DATE = { message: 'must be a date in YYYY-MM-DD form' };
@@ -18,6 +20,25 @@ export class VehicleProfileDto {
   @ApiProperty({ enum: ['owned', 'hired'] }) @IsIn(['owned', 'hired']) ownership!: 'owned' | 'hired';
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) makeModel?: string | null;
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(1950) @Max(2100) manufactureYear?: number | null;
+}
+
+/** The vehicle's own mileage target (driver incentives V2). */
+export class VehicleMileageTargetDto {
+  @ApiProperty({ description: '0 when setting it for the first time' }) @IsInt() @Min(0) version!: number;
+  @ApiProperty({ description: 'km per litre this vehicle should do' }) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.1) @Max(100) expectedKmPerLitre!: number;
+  @ApiPropertyOptional({ description: 'Below it, no mileage incentive' }) @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.1) @Max(100) minimumKmPerLitre?: number | null;
+  @ApiPropertyOptional({ type: [PayoutTierDto], description: "Its own slabs, rising; left out: the company's" })
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(10)
+  @ValidateNested({ each: true })
+  @Type(() => PayoutTierDto)
+  tiers?: PayoutTierDto[] | null;
+}
+
+export class RemoveMileageTargetDto {
+  @ApiProperty() @IsInt() @Min(1) version!: number;
 }
 
 export class FastagDto {

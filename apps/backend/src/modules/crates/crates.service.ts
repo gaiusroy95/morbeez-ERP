@@ -7,7 +7,7 @@ import { LedgerService } from '../finance/ledger.service';
 import { ReceivablesService } from '../finance/receivables.service';
 import { PayablesService } from '../finance/payables.service';
 import { assertRealDate } from '../../common/period';
-import { moneyFromNumber, multiplyToMoney, sumMoney } from '../../common/money';
+import { isPositiveMoney, moneyFromNumber, multiplyToMoney, sumMoney } from '../../common/money';
 import { CratesRepository } from './repositories/crates.repository';
 import { daysBetween, earliest, oldestOutstanding, overdueSeverity } from './crates-math';
 import {
@@ -581,18 +581,27 @@ export class CratesService {
    */
   async recordLoss(tenantId: string, userId: string, dto: RecordLossDto, route: 'absorbed' | 'charge'): Promise<LossRecord> {
     const charge = dto.recovery === 'charge';
-    if (charge !== (route === 'charge')) {
-      throw new BadRequestException(charge ? 'Charging for lost crates goes through /crates/losses/charge' : 'A loss written off without a charge goes through /crates/losses');
+    // Driver incentives V2: missing or damaged in the driver's care, recovered from them once the owner has verified it.
+    const driver = dto.recovery === 'driver';
+    if ((charge || driver) !== (route === 'charge')) {
+      throw new BadRequestException(charge || driver ? 'Recovering lost crates goes through /crates/losses/charge' : 'A loss written off without a charge goes through /crates/losses');
     }
     if (charge && dto.holderKind !== 'customer' && dto.holderKind !== 'farmer') throw new BadRequestException('Only a customer or farmer can be charged for lost crates');
-    if (!charge && dto.unitCharge !== undefined) throw new BadRequestException('Only a charged loss has a price');
+    if (driver) {
+      if (!dto.tripId) throw new BadRequestException('Recovering from the driver needs the trip the crates went on');
+      if (dto.holderKind !== 'vehicle' && dto.holderKind !== 'customer') throw new BadRequestException("Only crates lost from the vehicle or at a customer can be the driver's");
+      if (dto.cause !== 'missing' && dto.cause !== 'damaged_by_driver') throw new BadRequestException('Say whether the crates went missing or the driver damaged them');
+    }
+    if (!charge && !driver && dto.unitCharge !== undefined) throw new BadRequestException('Only a charged loss has a price');
     const holderId = dto.holderKind === 'yard' ? null : dto.holderId ?? null;
     if (dto.holderKind !== 'yard' && !holderId) throw new BadRequestException('Say which customer, farmer or vehicle');
 
     const result = await this.db.withTenant(tenantId, async (client) => {
       const books = await this.repo.books(client);
       const occurredAt = await this.when(client, books, dto.occurredOn);
-      if (dto.tripId && !(await this.repo.trip(client, dto.tripId))) throw new NotFoundException('Trip not found');
+      const trip = dto.tripId ? await this.repo.trip(client, dto.tripId) : null;
+      if (dto.tripId && !trip) throw new NotFoundException('Trip not found');
+      if (driver && !trip!.driver_employee_id) throw new BadRequestException('That trip has no driver to recover from');
       await this.repo.lock(client);
       const type = await this.repo.findType(client, dto.crateTypeId);
       if (!type) throw new NotFoundException('Crate type not found');
@@ -608,6 +617,52 @@ export class CratesService {
         reference: null,
         notes: dto.reason.trim(),
       });
+
+      if (driver) {
+        // The owner's price, else what this customer's crates recover (their rule), else the crate's replacement cost.
+        let unit = dto.unitCharge !== undefined ? moneyFromNumber(dto.unitCharge) : null;
+        if (unit === null && dto.holderKind === 'customer') {
+          const rule = await this.repo.customerCrateRule(client, holderId!);
+          unit = (dto.cause === 'missing' ? rule?.missing : rule?.damaged) ?? null;
+        }
+        unit ??= type.replacementCost;
+        const amount = multiplyToMoney(String(dto.quantity), unit);
+        if (!isPositiveMoney(amount)) throw new BadRequestException(`${type.name} crates have no replacement cost — give a price per crate`);
+        const t = trip!;
+        const description = `${dto.quantity} ${type.name} crate${dto.quantity === 1 ? '' : 's'} (${type.code}) ${dto.cause === 'missing' ? 'missing' : 'damaged'} on trip ${t.number as string}, at ${unit}`;
+        const lossId = await this.repo.insertLoss(client, {
+          tenantId,
+          movementId,
+          recovery: 'driver',
+          unitCharge: unit,
+          amount,
+          taxAmount: '0.00',
+          invoiceId: null,
+          entryId: null,
+          reason: dto.reason.trim(),
+          userId,
+          cause: dto.cause,
+        });
+        const recoveryId = await this.repo.insertDriverRecovery(client, {
+          tenantId,
+          employeeId: t.driver_employee_id as string,
+          tripId: t.id as string,
+          lossId,
+          amount,
+          description,
+          workDate: t.work_date as string,
+          userId,
+        });
+        await this.audit.record(client, {
+          tenantId,
+          actorUserId: userId,
+          action: 'create',
+          entityType: 'crate_loss',
+          entityId: lossId,
+          after: { ...dto, recovery: 'driver', unitCharge: unit, amount, driverRecoveryId: recoveryId, employeeId: t.driver_employee_id },
+        });
+        return { lossId, lotsPaid: [] as string[], timezone: books.timezone };
+      }
 
       let recovery: 'absorbed' | 'invoiced' | 'deducted' = 'absorbed';
       let unitCharge = '0.00';
@@ -647,13 +702,13 @@ export class CratesService {
           recovery = 'deducted';
           entryId = deduction.entryId;
           lotsPaid = deduction.fullyPaidLots;
-          const lossId = await this.repo.insertLoss(client, { tenantId, movementId, recovery, unitCharge, amount, taxAmount, invoiceId, entryId, reason: dto.reason.trim(), userId });
+          const lossId = await this.repo.insertLoss(client, { tenantId, movementId, recovery, unitCharge, amount, taxAmount, invoiceId, entryId, reason: dto.reason.trim(), userId, cause: dto.cause ?? null });
           await this.repo.insertDeductions(client, tenantId, lossId, deduction.deductions);
           await this.audit.record(client, { tenantId, actorUserId: userId, action: 'create', entityType: 'crate_loss', entityId: lossId, after: { ...dto, recovery, unitCharge, amount, deductions: deduction.deductions } });
           return { lossId, lotsPaid, timezone: books.timezone };
         }
       }
-      const lossId = await this.repo.insertLoss(client, { tenantId, movementId, recovery, unitCharge, amount, taxAmount, invoiceId, entryId, reason: dto.reason.trim(), userId });
+      const lossId = await this.repo.insertLoss(client, { tenantId, movementId, recovery, unitCharge, amount, taxAmount, invoiceId, entryId, reason: dto.reason.trim(), userId, cause: dto.cause ?? null });
       await this.audit.record(client, { tenantId, actorUserId: userId, action: 'create', entityType: 'crate_loss', entityId: lossId, after: { ...dto, recovery, unitCharge, amount, taxAmount, invoiceId } });
       return { lossId, lotsPaid, timezone: books.timezone };
     });
@@ -686,6 +741,7 @@ export class CratesService {
       tripId,
       vehicleId: trip.vehicle_id as string,
       registrationNumber: trip.registration_number as string,
+      driverName: (trip.driver_name as string | null) ?? null,
       status: trip.status as string,
       onVehicle: vehicle.map((b) => ({ crateTypeId: b.crate_type_id as string, code: b.code as string, balance: b.balance as number })),
       loaded: sum((m) => m.kind === 'loaded'),

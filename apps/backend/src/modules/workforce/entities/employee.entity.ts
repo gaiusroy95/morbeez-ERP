@@ -1,4 +1,4 @@
-export const VALID_ROLE_TYPES = ['driver', 'warehouse', 'procurement', 'finance', 'other'] as const;
+export const VALID_ROLE_TYPES = ['driver', 'warehouse', 'loader', 'finance', 'other'] as const;
 export type EmployeeRoleType = (typeof VALID_ROLE_TYPES)[number];
 
 export type EmployeeStatus = 'active' | 'archived';

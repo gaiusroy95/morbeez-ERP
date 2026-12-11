@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { bandsOf } from '../../workforce/trip-incentives';
 import { PoolClient } from 'pg';
 import { DatabaseService } from '../../../infra/database/database.service';
 import { OptimisticLockException } from '../../../common/persistence/optimistic-lock.exception';
@@ -16,6 +17,7 @@ interface ProductRow {
   pack_size: number | null;
   loss_tolerance_pct: string | null;
   unit_weight_kg: string | null;
+  quality_bands: unknown;
   status: 'active' | 'archived';
   version: number;
   created_at: Date;
@@ -35,6 +37,7 @@ function toRecord(row: ProductRow): ProductRecord {
     packSize: row.pack_size ?? null,
     lossTolerancePct: row.loss_tolerance_pct ?? null,
     unitWeightKg: row.unit_weight_kg ?? null,
+    qualityBands: bandsOf(row.quality_bands),
     status: row.status,
     version: row.version,
     createdAt: row.created_at,
@@ -132,6 +135,7 @@ export class ProductsRepository {
       packSize: number;
       lossTolerancePct: number | null;
       unitWeightKg: number | null;
+      qualityBands: { upToPct: number; payoutPct: number }[] | null;
     }>,
   ): Promise<ProductRecord> {
     // null clears basePrice / lossTolerancePct; undefined leaves them be.
@@ -145,6 +149,7 @@ export class ProductsRepository {
          loss_tolerance_pct = CASE WHEN $10 THEN $9::numeric ELSE loss_tolerance_pct END,
          -- A product now sold by weight needs no weight per unit.
          unit_weight_kg = CASE WHEN COALESCE($5, base_uom) IN ('kg', 'g') THEN NULL WHEN $12 THEN $11::numeric ELSE unit_weight_kg END,
+         quality_bands = CASE WHEN $14 THEN $13::jsonb ELSE quality_bands END,
          version = version + 1,
          updated_at = now()
        WHERE id = $1 AND version = $2
@@ -162,6 +167,8 @@ export class ProductsRepository {
         fields.lossTolerancePct !== undefined,
         fields.unitWeightKg ?? null,
         fields.unitWeightKg !== undefined,
+        fields.qualityBands ? JSON.stringify(fields.qualityBands) : null,
+        fields.qualityBands !== undefined,
       ],
     );
     if (result.rowCount === 0) {

@@ -96,7 +96,7 @@ export class FarmStopsRepository {
     const r = await client.query<{ id: string; name: string; role_type: string }>(
       `SELECT id, name, role_type FROM trading_partners.employee
        WHERE status = 'active'
-       ORDER BY CASE role_type WHEN 'warehouse' THEN 0 WHEN 'other' THEN 1 WHEN 'procurement' THEN 2 WHEN 'driver' THEN 3 ELSE 4 END, name`,
+       ORDER BY CASE role_type WHEN 'loader' THEN 0 WHEN 'warehouse' THEN 1 WHEN 'other' THEN 2 WHEN 'driver' THEN 3 ELSE 4 END, name`,
     );
     return r.rows.map((e) => ({ employeeId: e.id, name: e.name, roleType: e.role_type }));
   }

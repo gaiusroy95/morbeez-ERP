@@ -11,7 +11,7 @@ export type AssignmentKind = 'trip' | 'warehouse' | 'loading' | 'grading' | 'mar
 export type AssignmentStatus = 'planned' | 'completed' | 'absent' | 'cancelled';
 export type IncentiveBasis = 'per_trip' | 'per_unit' | 'attendance';
 export type SettlementStatus = 'draft' | 'approved' | 'paid' | 'void';
-export type SettlementLineKind = 'basic' | 'incentive' | 'minimum_wage_topup' | 'adjustment' | 'advance_recovery';
+export type SettlementLineKind = 'basic' | 'incentive' | 'minimum_wage_topup' | 'adjustment' | 'advance_recovery' | 'crate_recovery';
 
 export interface PayrollSettings {
   defaultStateCode: string | null;
@@ -24,7 +24,12 @@ export interface PayRate {
   employeeId: string;
   payBasis: PayBasis;
   rate: string;
+  /** What a piece is; with a daily target, what its units are (kg). */
   unitLabel: string | null;
+  /** A daily target (the client, 12 Dec 2026): so many units a day covered by the basic pay... */
+  targetUnits?: string | null;
+  /** ...and each unit above it that day paid this. */
+  overTargetRate?: string | null;
   effectiveFrom: string;
   effectiveTo: string | null;
 }
@@ -170,10 +175,25 @@ export interface EarningsPreview {
   assignmentIds: string[];
   /** The trips' incentives it pays (driver app D7). */
   tripIncentiveIds: string[];
+  /** Crate recoveries it deducts (driver incentives V2). */
+  driverRecoveryIds: string[];
   blockedBy: string | null; // why no settlement can be drafted (e.g. an overlapping one)
 }
 
 /** What a driver earned on a trip, worked out when the owner closed it (driver app D7). */
+/** Crates missing or damaged in a driver's care, recovered from them (driver incentives V2): deducted at their next settlement. */
+export interface DriverRecoveryRow {
+  id: string;
+  employeeId: string;
+  tripId: string;
+  tripNumber: string;
+  crateLossId: string;
+  amount: string;
+  description: string;
+  workDate: string;
+  settlementId: string | null;
+}
+
 export interface TripIncentiveRow {
   id: string;
   tripId: string;
@@ -187,6 +207,17 @@ export interface TripIncentiveRow {
   detail: string;
   workDate: string;
   settlementId: string | null;
+}
+
+/**
+ * One driver's incentive rules (the client, 12 Dec 2026): their own on/off
+ * and percentage in place of the company's, each shown beside the company's.
+ */
+export interface DriverOwnIncentives {
+  employeeId: string;
+  /** False: they follow the company's rules (Settings → Rates & rules). */
+  custom: boolean;
+  rules: { kind: string; label: string; base: string; enabled: boolean; percent: string; companyEnabled: boolean; companyPercent: string }[];
 }
 
 /** The owner's incentive rules (Settings → Rates & rules), with what each is a percentage of. */

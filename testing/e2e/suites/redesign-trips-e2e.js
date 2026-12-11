@@ -242,7 +242,7 @@ const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 864000
 
     // The closed trip's details: tabs, quantities.
     await page.locator('.list-card', { hasText: trip.number }).click();
-    await page.waitForFunction((n) => document.querySelector('.detail')?.textContent.includes(n) && /Gundlupet Route/.test(document.querySelector('.detail').textContent), trip.number);
+    await page.waitForFunction((n) => document.querySelector('.detail')?.textContent.includes(n) && /Gundlupet Route/.test(document.querySelector('.detail').textContent) && /Mahesh Packer/.test(document.querySelector('.detail').textContent), trip.number);
     const overview = (await page.locator('.detail').textContent()).replace(/\s+/g, ' ');
     check('trip details open on the overview: route, crew, counts, stops timeline', /Gundlupet Route/.test(overview) && /Mahesh Packer/.test(overview) && /Anil Loader/.test(overview) && /Ramesh Patil/.test(overview) && /2 of 3 done|3 of 3 done/.test(overview), overview.slice(0, 300));
     await page.locator('.detail').getByRole('button', { name: 'Quantities', exact: true }).click();

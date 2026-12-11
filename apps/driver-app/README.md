@@ -19,15 +19,21 @@ last. Back from either app's first screen returns to that choice.
 Which app someone opens only decides which sign-in they see. What they can
 do is decided by the server for the account that signs in.
 
-## Running against a local stack
+## Which servers a build uses
 
 | Build | API (driver) | Owner app |
 |---|---|---|
-| debug | `http://10.0.2.2:3000/` | `http://10.0.2.2:3001/` |
+| debug, preview | `https://morbeez-erp-33ba.onrender.com/` | `https://morbeez-erp.vercel.app/` |
 | release | `https://api.morbeez.in/` | `https://app.morbeez.in/` |
 
-`10.0.2.2` is the host PC as the Android emulator sees it. To use a real
-phone, either:
+The debug and preview addresses come from `morbeez.previewApiUrl` /
+`morbeez.previewOwnerUrl` in `gradle.properties`.
+
+## Running against a local stack
+
+On the emulator, build with
+`-Pmorbeez.apiUrl=http://10.0.2.2:3000/ -Pmorbeez.ownerUrl=http://10.0.2.2:3001/`
+(`10.0.2.2` is the host PC as the emulator sees it). To use a real phone, either:
 
 - connect it by USB, run `adb reverse tcp:3000 tcp:3000` and
   `adb reverse tcp:3001 tcp:3001`, and build with

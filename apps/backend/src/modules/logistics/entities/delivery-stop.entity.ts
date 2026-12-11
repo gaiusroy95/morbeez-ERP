@@ -5,7 +5,11 @@
 export const SHORTFALL_REASONS = ['customer_took_less', 'damaged', 'not_enough_on_vehicle', 'quality_issue', 'other'] as const;
 export type ShortfallReason = (typeof SHORTFALL_REASONS)[number];
 
+export const SHORTFALL_FAULTS = ['transport', 'supplier', 'customer'] as const;
+export type ShortfallFault = (typeof SHORTFALL_FAULTS)[number];
+
 export interface DeliveryShortfall {
+  id: string;
   orderLineId: string;
   productName: string;
   uom: string;
@@ -13,6 +17,10 @@ export interface DeliveryShortfall {
   delivered: string;
   reason: ShortfallReason;
   note: string | null;
+  /** The owner's verdict (V2 quality incentive): transport counts against the driver; null: not judged yet. */
+  fault: ShortfallFault | null;
+  /** Counts against the driver's quality incentive: judged transport, or not judged and damaged. */
+  countsAgainstDriver: boolean;
 }
 
 /** What happened at a completed delivery. */

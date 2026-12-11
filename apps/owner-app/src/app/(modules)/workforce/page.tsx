@@ -210,6 +210,7 @@ function Workforce({ today, timeZone }: { today: string; timeZone: string }) {
       )}
       {adding && (
         <AddWorkerDialog
+          currency={currency}
           onClose={() => setAdding(false)}
           onAdded={(id) => {
             setAdding(false);

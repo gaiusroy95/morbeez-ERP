@@ -4,21 +4,29 @@
 // driver. Pure: the facts come in, each incentive's base, percentage, amount
 // and why go out; unit-tested with exact figures (trip-incentives.spec.ts).
 //
-// The bases, as the client confirmed them (2 Nov 2026) — each one's eligibility
-// conditions the owner's to change (IncentiveConditions):
+// The bases, as the client confirmed them (2 Nov 2026), with the four the
+// client revised on 11 Dec 2026 ("Recommended V2 policy") — each one's
+// eligibility conditions the owner's to change (IncentiveConditions):
 //   collection   — what was collected on the trip, every method
 //   backhaul     — backhaul rent received
-//   mileage      — the fuel saved against the owner's km/l target, at what it
-//                  cost, from the full tank before to the full tank on this trip
-//   crates       — crates brought back from customers, at replacement cost
-//   quality      — the goods delivered, when no delivery was short
+//   mileage      — V2: the fuel on the full tank before to the full tank on
+//                  this trip, scaled by the slab the vehicle's km/l reached
+//                  against its own target (nothing below its minimum)
+//   crates       — crates brought back from customers whose returns earn it,
+//                  at replacement cost (missing or driver-damaged crates are
+//                  recovered from the driver separately, once approved)
+//   quality      — V2: the goods delivered, each product scaled by the band
+//                  its loss reached — transit weight loss, stock missing at
+//                  the count, and rejections caused in transport or handling
 //   new_customer — the first delivery to a customer never delivered before
-//   performance  — the goods delivered, when every stop was done
+//   performance  — V2: the goods delivered, scaled by the band a weighted
+//                  score out of 100 reached (on-time, collection, stops,
+//                  crates, quality, data, complaints)
 //   night_duty   — the day's fixed pay, when the trip was on the road at night
 //   data_quality — the day's fixed pay, when the trip's records are complete
 //   completion   — the day's fixed pay, when the owner closed it as a pass
 
-import { compareMoney, fromCents, percentOfMoney, toCents } from '../../common/money';
+import { compareMoney, fromCents, percentOfMoney, sumMoney, toCents } from '../../common/money';
 
 export const INCENTIVE_KINDS = [
   'collection',
@@ -51,11 +59,11 @@ export const INCENTIVE_LABEL: Record<IncentiveKind, string> = {
 export const INCENTIVE_BASE: Record<IncentiveKind, string> = {
   collection: 'of what the driver collected on the trip',
   backhaul: 'of the backhaul rent received',
-  mileage: 'of the fuel saved against the km/l target, at its cost',
+  mileage: "of the fuel on a full tank, by the mileage slab against the vehicle's target",
   crates: 'of the crates brought back from customers, at replacement cost',
-  quality: 'of the goods delivered, when no delivery was short',
+  quality: 'of the goods delivered, by the loss band each product reached',
   new_customer: "of a new customer's first delivery",
-  performance: 'of the goods delivered, when every stop was done',
+  performance: 'of the goods delivered, by the performance score band',
   night_duty: "of the day's fixed pay, when on the road at night",
   data_quality: "of the day's fixed pay, when the trip's records are complete",
   completion: "of the day's fixed pay, when the trip closes as a pass",
@@ -65,7 +73,7 @@ export const INCENTIVE_BASE: Record<IncentiveKind, string> = {
 export const SUGGESTED_PERCENT: Record<IncentiveKind, string> = {
   collection: '0.200',
   backhaul: '10.000',
-  mileage: '50.000',
+  mileage: '2.000',
   crates: '1.000',
   quality: '0.100',
   new_customer: '2.000',
@@ -81,6 +89,32 @@ export interface IncentiveRuleSetting {
   percent: string;
 }
 
+/** A slab: from this much (% of the target, or score points) up, this % of the base is paid. */
+export interface PayoutTier {
+  fromPct: number;
+  payoutPct: number;
+}
+
+/** A loss band: up to this loss %, this % of the goods' value is paid. */
+export interface LossBand {
+  upToPct: number;
+  payoutPct: number;
+}
+
+export const KPI_KEYS = ['onTime', 'collection', 'stops', 'crates', 'quality', 'data', 'complaints'] as const;
+export type KpiKey = (typeof KPI_KEYS)[number];
+export type KpiWeights = Record<KpiKey, number>;
+
+export const KPI_LABEL: Record<KpiKey, string> = {
+  onTime: 'On-time delivery',
+  collection: 'Collection discipline',
+  stops: 'Stops completed',
+  crates: 'Crate management',
+  quality: 'Product quality',
+  data: 'Data accuracy',
+  complaints: 'Customer complaints',
+};
+
 /**
  * When an incentive is earned — the owner's to change (the client: "modify
  * eligibility conditions"); each starts as the proposal above.
@@ -90,24 +124,82 @@ export interface IncentiveConditions {
   minCollected: string;
   /** Crates: at least this many brought back. */
   minCrates: number;
-  /** Quality: deliveries that may be short and still earn it. */
-  qualityShortAllowed: number;
-  /** Performance: stops that may be left undone and still earn it. */
-  performanceSkipsAllowed: number;
   /** Data quality: what must be recorded. */
   dataQualityNeeds: { km: boolean; deliveryPhotos: boolean; bills: boolean };
   /** Trip completion: also when the owner closes it as an approved exception. */
   completionOnException: boolean;
+  /** Mileage: the company's slabs, by % of the vehicle's target reached (a vehicle may have its own). */
+  mileageTiers: PayoutTier[];
+  /** Quality: the company's loss bands (a product may have its own). */
+  qualityBands: LossBand[];
+  /** Performance: each KPI's weight, out of 100 in all. */
+  kpiWeights: KpiWeights;
+  /** Performance: the score's slabs. */
+  kpiPayout: PayoutTier[];
 }
 
 export const DEFAULT_CONDITIONS: IncentiveConditions = {
   minCollected: '0.00',
   minCrates: 1,
-  qualityShortAllowed: 0,
-  performanceSkipsAllowed: 0,
   dataQualityNeeds: { km: true, deliveryPhotos: true, bills: true },
   completionOnException: false,
+  mileageTiers: [
+    { fromPct: 80, payoutPct: 50 },
+    { fromPct: 90, payoutPct: 75 },
+    { fromPct: 100, payoutPct: 100 },
+    { fromPct: 110, payoutPct: 125 },
+  ],
+  qualityBands: [
+    { upToPct: 1, payoutPct: 100 },
+    { upToPct: 2, payoutPct: 75 },
+    { upToPct: 3, payoutPct: 50 },
+  ],
+  kpiWeights: { onTime: 20, collection: 15, stops: 20, crates: 10, quality: 20, data: 10, complaints: 5 },
+  kpiPayout: [
+    { fromPct: 70, payoutPct: 50 },
+    { fromPct: 80, payoutPct: 75 },
+    { fromPct: 90, payoutPct: 100 },
+  ],
 };
+
+const isPct = (v: unknown, max: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= max;
+
+/** Slabs as saved: well-formed, strictly rising, at most 10 — else null. */
+export function tiersOf(saved: unknown): PayoutTier[] | null {
+  if (!Array.isArray(saved) || saved.length === 0 || saved.length > 10) return null;
+  const out: PayoutTier[] = [];
+  for (const t of saved as Record<string, unknown>[]) {
+    if (!t || !isPct(t.fromPct, 1000) || !isPct(t.payoutPct, 1000)) return null;
+    if (out.length && t.fromPct <= out[out.length - 1].fromPct) return null;
+    out.push({ fromPct: t.fromPct, payoutPct: t.payoutPct });
+  }
+  return out;
+}
+
+/** Loss bands as saved: well-formed, strictly rising, at most 10 — else null. */
+export function bandsOf(saved: unknown): LossBand[] | null {
+  if (!Array.isArray(saved) || saved.length === 0 || saved.length > 10) return null;
+  const out: LossBand[] = [];
+  for (const b of saved as Record<string, unknown>[]) {
+    if (!b || !isPct(b.upToPct, 100) || !isPct(b.payoutPct, 1000)) return null;
+    if (out.length && b.upToPct <= out[out.length - 1].upToPct) return null;
+    out.push({ upToPct: b.upToPct, payoutPct: b.payoutPct });
+  }
+  return out;
+}
+
+/** KPI weights as saved: every one a whole number, 100 in all — else null. */
+export function weightsOf(saved: unknown): KpiWeights | null {
+  if (!saved || typeof saved !== 'object') return null;
+  const s = saved as Record<string, unknown>;
+  const out = {} as KpiWeights;
+  for (const k of KPI_KEYS) {
+    const v = s[k];
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > 100) return null;
+    out[k] = v;
+  }
+  return KPI_KEYS.reduce((sum, k) => sum + out[k], 0) === 100 ? out : null;
+}
 
 /** The owner's saved conditions over the defaults: anything missing or malformed is the default. */
 export function conditionsOf(saved: unknown): IncentiveConditions {
@@ -118,19 +210,22 @@ export function conditionsOf(saved: unknown): IncentiveConditions {
   return {
     minCollected: typeof s.minCollected === 'string' && /^\d+(\.\d{1,2})?$/.test(s.minCollected) ? s.minCollected : DEFAULT_CONDITIONS.minCollected,
     minCrates: Math.max(1, count(s.minCrates, DEFAULT_CONDITIONS.minCrates)),
-    qualityShortAllowed: count(s.qualityShortAllowed, DEFAULT_CONDITIONS.qualityShortAllowed),
-    performanceSkipsAllowed: count(s.performanceSkipsAllowed, DEFAULT_CONDITIONS.performanceSkipsAllowed),
     dataQualityNeeds: {
       km: flag(needs.km, true),
       deliveryPhotos: flag(needs.deliveryPhotos, true),
       bills: flag(needs.bills, true),
     },
     completionOnException: flag(s.completionOnException, DEFAULT_CONDITIONS.completionOnException),
+    mileageTiers: tiersOf(s.mileageTiers) ?? DEFAULT_CONDITIONS.mileageTiers,
+    qualityBands: bandsOf(s.qualityBands) ?? DEFAULT_CONDITIONS.qualityBands,
+    kpiWeights: weightsOf(s.kpiWeights) ?? DEFAULT_CONDITIONS.kpiWeights,
+    kpiPayout: tiersOf(s.kpiPayout) ?? DEFAULT_CONDITIONS.kpiPayout,
   };
 }
 
 export interface IncentiveRules {
   rules: IncentiveRuleSetting[];
+  /** The company's km/l target: for a vehicle without its own. */
   targetKmPerLitre: string | null;
   /** 'HH:MM': on the road at or after [nightFrom], or before [nightUntil], is night duty. */
   nightFrom: string;
@@ -146,6 +241,27 @@ export interface MileageSegment {
   cost: string;
 }
 
+/** The vehicle's own mileage setting. */
+export interface VehicleMileageTarget {
+  expectedKmPerLitre: string;
+  minimumKmPerLitre: string | null;
+  /** Null: the company's slabs. */
+  tiers: PayoutTier[] | null;
+}
+
+/** One product the trip carried, for the quality incentive. */
+export interface QualityLine {
+  product: string;
+  /** What the vehicle carried of it: loaded plus picked up. */
+  handled: string;
+  /** Lost on the way: weight lost at the customer's scale, eggs broken, missing at the count, rejections caused in transport. */
+  lost: string;
+  /** What it was delivered for. */
+  value: string;
+  /** The product's own loss bands; null: the company's. */
+  bands: LossBand[] | null;
+}
+
 /** What the trip did, as the backend read it. */
 export interface TripFacts {
   /** pass | approved_exception once the owner closed it; null for an estimate before. */
@@ -156,9 +272,9 @@ export interface TripFacts {
   backhaulReceived: string;
   deliveredValue: string;
   deliveries: number;
-  shortDeliveries: number;
   stops: number;
   skippedStops: number;
+  /** Crates brought back from customers whose returns earn the crate incentive. */
   cratesBack: number;
   cratesValue: string;
   newCustomers: number;
@@ -170,8 +286,23 @@ export interface TripFacts {
   hasOpeningKm: boolean;
   hasClosingKm: boolean;
   deliveriesWithoutPhoto: number;
+  expenses: number;
   expensesWithoutBill: number;
   mileage: MileageSegment | null;
+  /** The vehicle's own target; null: the company's. */
+  vehicleTarget: VehicleMileageTarget | null;
+  quality: QualityLine[];
+  /** Deliveries with a time asked for, and those done by it. */
+  timedDeliveries: number;
+  onTimeDeliveries: number;
+  /** The cash the driver should have handed over, and how much of it was short; null before the close. */
+  cashExpected: string | null;
+  cashShort: string | null;
+  /** Crates loaded and collected on the trip, and those lost from it not already recovered from the driver. */
+  cratesHandled: number;
+  cratesLost: number;
+  /** Deliveries whose bill the customer disputed. */
+  disputedDeliveries: number;
 }
 
 export interface IncentiveLine {
@@ -186,15 +317,44 @@ const ZERO = '0.00';
 const rupees = (v: string) => `₹${v}`;
 const positive = (v: string) => compareMoney(v, ZERO) > 0;
 
-/** Litres ("65.400") and money ("6049.50") to thousandths / paise. */
+/** Litres, km/l or quantities ("65.400") to thousandths. */
 const milli = (v: string) => {
-  const [w, f = ''] = v.split('.');
-  return BigInt(w || '0') * 1000n + BigInt((f + '000').slice(0, 3));
+  const negative = v.startsWith('-');
+  const [w, f = ''] = (negative ? v.slice(1) : v).split('.');
+  const n = BigInt(w || '0') * 1000n + BigInt((f + '000').slice(0, 3));
+  return negative ? -n : n;
 };
+/** Thousandths to "12.345". */
+const fromMilli = (n: bigint, places = 3) => {
+  const whole = n / 1000n;
+  const frac = (n % 1000n).toString().padStart(3, '0').slice(0, places);
+  return places ? `${whole}.${frac}` : `${whole}`;
+};
+/** Hundredths of a percent (basis points) to "12.3". */
+const pctText = (bp: bigint) => {
+  const tenths = (bp + 5n) / 10n;
+  return `${tenths / 10n}.${tenths % 10n}`;
+};
+/** A whole or two-place percentage as a rate for percentOfMoney ("125.000"). */
+const asRate = (pct: number) => pct.toFixed(3);
+
+/** The slab [value] reached (in hundredths of a percent, or of a point): its payout, or 0 below the first. */
+export function payoutFor(tiers: PayoutTier[], valueBp: bigint): number {
+  let payout = 0;
+  for (const t of tiers) if (valueBp >= BigInt(Math.round(t.fromPct * 100))) payout = t.payoutPct;
+  return payout;
+}
+
+/** The band a loss (in hundredths of a percent) falls in: its payout, or 0 above the last. */
+export function bandFor(bands: LossBand[], lossBp: bigint): number {
+  for (const b of bands) if (lossBp <= BigInt(Math.round(b.upToPct * 100))) return b.payoutPct;
+  return 0;
+}
 
 /**
  * The fuel saved against the target, at what the fuel cost: (km ÷ target −
  * litres) × cost per litre, when positive. Null without a target or a segment.
+ * (V1's mileage base — kept for the fuel saved shown in the detail.)
  */
 export function fuelSaved(segment: MileageSegment | null, target: string | null): { litres: string; value: string } | null {
   if (!segment || !target || segment.km <= 0) return null;
@@ -205,7 +365,81 @@ export function fuelSaved(segment: MileageSegment | null, target: string | null)
   const saved = expected - used;
   if (saved <= 0n) return { litres: '0.000', value: ZERO };
   const value = (saved * toCents(segment.cost) * 2n + used) / (2n * used); // saved × cost ÷ used, paise
-  return { litres: `${saved / 1000n}.${(saved % 1000n).toString().padStart(3, '0')}`, value: fromCents(value) };
+  return { litres: fromMilli(saved), value: fromCents(value) };
+}
+
+/** What the vehicle did on the tank, against its target: km/l, % of the target, and the slab's payout. */
+export function mileageJudged(
+  segment: MileageSegment,
+  target: { expected: string; minimum: string | null; tiers: PayoutTier[] },
+): { kmPerLitre: string; ofTargetBp: bigint; payoutPct: number; belowMinimum: boolean } | null {
+  const used = milli(segment.litres);
+  const expected = milli(target.expected);
+  if (segment.km <= 0 || used <= 0n || expected <= 0n) return null;
+  const actual = (BigInt(segment.km) * 1_000_000n) / used; // km/l, thousandths
+  const ofTargetBp = (actual * 10_000n) / expected;
+  const belowMinimum = target.minimum !== null && actual < milli(target.minimum);
+  return { kmPerLitre: fromMilli(actual, 2), ofTargetBp, payoutPct: belowMinimum ? 0 : payoutFor(target.tiers, ofTargetBp), belowMinimum };
+}
+
+/** Each product's loss and band, and what the quality incentive is a percentage of. */
+export function qualityJudged(lines: QualityLine[], companyBands: LossBand[]): { base: string; value: string; fractionBp: bigint | null; parts: string[] } {
+  const parts: string[] = [];
+  const bases: string[] = [];
+  let value = 0n;
+  let paid = 0n; // value × min(payout, 100%), paise — for the performance score
+  for (const l of lines) {
+    const handled = milli(l.handled);
+    if (handled <= 0n) continue;
+    const lost = milli(l.lost) > 0n ? milli(l.lost) : 0n;
+    const lossBp = (lost * 10_000n + handled / 2n) / handled;
+    const payout = bandFor(l.bands ?? companyBands, lossBp);
+    bases.push(percentOfMoney(l.value, asRate(payout)));
+    value += toCents(l.value);
+    paid += toCents(percentOfMoney(l.value, asRate(Math.min(payout, 100))));
+    parts.push(`${l.product} ${pctText(lossBp)}% loss → ${payout}%`);
+  }
+  return { base: bases.length ? sumMoney(bases) : ZERO, value: fromCents(value), fractionBp: value > 0n ? (paid * 10_000n) / value : null, parts };
+}
+
+/** Each KPI's score (hundredths of a percent; null: nothing to judge it on). */
+export function kpiScores(f: TripFacts, c: IncentiveConditions): Record<KpiKey, bigint | null> {
+  const ratio = (good: number, all: number) => (all > 0 ? (BigInt(Math.max(0, good)) * 10_000n) / BigInt(all) : null);
+  const needs = c.dataQualityNeeds;
+  const checks = (needs.km ? 2 : 0) + (needs.deliveryPhotos ? f.deliveries : 0) + (needs.bills ? f.expenses : 0);
+  const done =
+    (needs.km ? Number(f.hasOpeningKm) + Number(f.hasClosingKm) : 0) +
+    (needs.deliveryPhotos ? f.deliveries - f.deliveriesWithoutPhoto : 0) +
+    (needs.bills ? f.expenses - f.expensesWithoutBill : 0);
+  let collection: bigint | null = null;
+  if (f.cashExpected !== null && f.cashShort !== null) {
+    const expected = toCents(f.cashExpected);
+    const short = toCents(f.cashShort) > 0n ? toCents(f.cashShort) : 0n;
+    if (expected > 0n) collection = short >= expected ? 0n : ((expected - short) * 10_000n) / expected;
+    else if (short > 0n) collection = 0n;
+  }
+  return {
+    onTime: ratio(f.onTimeDeliveries, f.timedDeliveries),
+    collection,
+    stops: ratio(f.stops - f.skippedStops, f.stops),
+    crates: f.cratesHandled > 0 ? ratio(f.cratesHandled - Math.min(f.cratesLost, f.cratesHandled), f.cratesHandled) : null,
+    quality: qualityJudged(f.quality, c.qualityBands).fractionBp,
+    data: ratio(done, checks),
+    complaints: ratio(f.deliveries - f.disputedDeliveries, f.deliveries),
+  };
+}
+
+/** The weighted score out of 100, in hundredths of a point; a KPI with nothing to judge it on leaves the rest to share its weight. Null: nothing to score. */
+export function performanceScore(scores: Record<KpiKey, bigint | null>, weights: KpiWeights): bigint | null {
+  let weight = 0n;
+  let sum = 0n;
+  for (const k of KPI_KEYS) {
+    const s = scores[k];
+    if (s === null || weights[k] <= 0) continue;
+    weight += BigInt(weights[k]);
+    sum += s * BigInt(weights[k]);
+  }
+  return weight > 0n ? sum / weight : null;
 }
 
 /** On the road at night: set off before [until], or back at or after [from], or back on a later day. */
@@ -229,31 +463,42 @@ function baseOf(kind: IncentiveKind, f: TripFacts, r: IncentiveRules): { base: s
     case 'backhaul':
       return positive(f.backhaulReceived) ? { base: f.backhaulReceived, detail: `${rupees(f.backhaulReceived)} backhaul rent received` } : { base: ZERO, detail: 'No backhaul paid' };
     case 'mileage': {
-      if (!r.targetKmPerLitre) return { base: ZERO, detail: 'No km/l target set' };
+      const expected = f.vehicleTarget?.expectedKmPerLitre ?? r.targetKmPerLitre;
+      if (!expected) return { base: ZERO, detail: 'No km/l target for this vehicle' };
       if (!f.mileage) return { base: ZERO, detail: 'No full tank on this trip — mileage is judged at the next one' };
-      const saved = fuelSaved(f.mileage, r.targetKmPerLitre)!;
-      const run = `${f.mileage.km} km on ${f.mileage.litres} L against ${r.targetKmPerLitre} km/l`;
-      return positive(saved.value) ? { base: saved.value, detail: `${run}: ${saved.litres} L saved, ${rupees(saved.value)}` } : { base: ZERO, detail: `${run}: no fuel saved` };
+      const judged = mileageJudged(f.mileage, { expected, minimum: f.vehicleTarget?.minimumKmPerLitre ?? null, tiers: f.vehicleTarget?.tiers ?? c.mileageTiers });
+      if (!judged) return { base: ZERO, detail: 'No fuel recorded on this tank' };
+      const run = `${f.mileage.km} km on ${f.mileage.litres} L = ${judged.kmPerLitre} km/l, ${pctText(judged.ofTargetBp)}% of the ${expected} target`;
+      if (judged.belowMinimum) return { base: ZERO, detail: `${run} — below the ${f.vehicleTarget!.minimumKmPerLitre} km/l minimum` };
+      if (judged.payoutPct === 0) return { base: ZERO, detail: `${run} — below the first slab` };
+      return { base: percentOfMoney(f.mileage.cost, asRate(judged.payoutPct)), detail: `${run} → ${judged.payoutPct}% of ${rupees(f.mileage.cost)} fuel` };
     }
     case 'crates':
       if (f.cratesBack === 0) return { base: ZERO, detail: 'No crates brought back' };
       return f.cratesBack >= c.minCrates
         ? { base: f.cratesValue, detail: `${f.cratesBack} crate(s) brought back, worth ${rupees(f.cratesValue)}` }
         : { base: ZERO, detail: `${f.cratesBack} crate(s) brought back — fewer than ${c.minCrates}` };
-    case 'quality':
+    case 'quality': {
       if (f.deliveries === 0) return { base: ZERO, detail: 'No deliveries' };
-      return f.shortDeliveries <= c.qualityShortAllowed
-        ? { base: f.deliveredValue, detail: f.shortDeliveries === 0 ? `${rupees(f.deliveredValue)} delivered, none short` : `${rupees(f.deliveredValue)} delivered, ${f.shortDeliveries} short (${c.qualityShortAllowed} allowed)` }
-        : { base: ZERO, detail: `${f.shortDeliveries} delivery(ies) short` };
+      const q = qualityJudged(f.quality, c.qualityBands);
+      if (q.parts.length === 0) return { base: ZERO, detail: 'No goods carried to judge' };
+      return { base: q.base, detail: `${q.parts.join('; ')} — of ${rupees(q.value)} delivered` };
+    }
     case 'new_customer':
       return f.newCustomers > 0
         ? { base: f.newCustomerValue, detail: `${f.newCustomers} new customer(s), first delivery ${rupees(f.newCustomerValue)}` }
         : { base: ZERO, detail: 'No new customer' };
-    case 'performance':
+    case 'performance': {
       if (f.stops === 0) return { base: ZERO, detail: 'No stops' };
-      return f.skippedStops <= c.performanceSkipsAllowed
-        ? { base: f.deliveredValue, detail: f.skippedStops === 0 ? `Every stop done, ${rupees(f.deliveredValue)} delivered` : `${f.skippedStops} stop(s) not done (${c.performanceSkipsAllowed} allowed), ${rupees(f.deliveredValue)} delivered` }
-        : { base: ZERO, detail: `${f.skippedStops} stop(s) not done` };
+      const scores = kpiScores(f, c);
+      const score = performanceScore(scores, c.kpiWeights);
+      if (score === null) return { base: ZERO, detail: 'Nothing to score' };
+      const parts = KPI_KEYS.filter((k) => scores[k] !== null && c.kpiWeights[k] > 0).map((k) => `${KPI_LABEL[k]} ${pctText(scores[k]!)}`);
+      const payout = payoutFor(c.kpiPayout, score);
+      const head = `Score ${pctText(score)}/100 (${parts.join(', ')})`;
+      if (payout === 0) return { base: ZERO, detail: `${head} — below the first band` };
+      return { base: percentOfMoney(f.deliveredValue, asRate(payout)), detail: `${head} → ${payout}% of ${rupees(f.deliveredValue)} delivered` };
+    }
     case 'night_duty':
       return dayPay(wasNight(f, r.nightFrom, r.nightUntil), `On the road at night (${f.startedAt ?? '—'} to ${f.endedAt ?? '—'})`, 'No night duty');
     case 'data_quality': {

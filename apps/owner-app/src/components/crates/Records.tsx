@@ -58,7 +58,13 @@ export function LossesView({ rows, currency, timeZone }: { rows: CrateLoss[]; cu
                   {l.quantity} {l.crateCode}
                 </td>
                 <td>
-                  {l.recovery === 'invoiced' ? `Invoiced ${l.invoiceNumber ?? ''}` : l.recovery === 'deducted' ? 'Deducted from payable' : 'Written off'}
+                  {l.recovery === 'invoiced'
+                    ? `Invoiced ${l.invoiceNumber ?? ''}`
+                    : l.recovery === 'deducted'
+                      ? 'Deducted from payable'
+                      : l.recovery === 'driver'
+                        ? `Recovered from ${l.driverName ?? 'the driver'}`
+                        : 'Written off'}
                 </td>
                 <td className="num">
                   {Number(l.amount) ? formatMoney(l.amount, currency) : '—'}
@@ -80,6 +86,7 @@ export function TripCratesView({
   timeZone,
   currency,
   canWrite,
+  canCharge = false,
 }: {
   trip: TripCrates;
   types: CrateType[];
@@ -87,8 +94,10 @@ export function TripCratesView({
   timeZone: string;
   currency: string;
   canWrite: boolean;
+  /** crates:charge — recover missing or driver-damaged crates from the driver. */
+  canCharge?: boolean;
 }) {
-  const [dialog, setDialog] = useState<'loaded' | 'unloaded' | { stop: TripCrates['stops'][number] } | { reverse: CrateMovement } | null>(null);
+  const [dialog, setDialog] = useState<'loaded' | 'unloaded' | 'lost' | { stop: TripCrates['stops'][number] } | { reverse: CrateMovement } | null>(null);
   const onVehicle = trip.onVehicle.reduce((s, t) => s + t.balance, 0);
   const vehicleSel = { kind: 'vehicle' as const, id: trip.vehicleId };
   return (
@@ -110,6 +119,11 @@ export function TripCratesView({
           <button type="button" className="button" onClick={() => setDialog('unloaded')}>
             Unload to yard
           </button>
+          {canCharge && (
+            <button type="button" className="button" onClick={() => setDialog('lost')}>
+              Missing or damaged crates
+            </button>
+          )}
         </ActionBar>
       )}
       <div className="table-wrap">
@@ -150,9 +164,118 @@ export function TripCratesView({
       {(dialog === 'loaded' || dialog === 'unloaded') && (
         <MovementDialog kind={dialog} holder={vehicleSel} holderName={trip.registrationNumber} types={types} today={today} currency={currency} onClose={() => setDialog(null)} tripId={trip.tripId} />
       )}
+      {dialog === 'lost' && <DriverCratesDialog trip={trip} types={types} today={today} currency={currency} onClose={() => setDialog(null)} />}
       {dialog !== null && typeof dialog === 'object' && 'stop' in dialog && <StopDialog trip={trip} stop={dialog.stop} types={types} onClose={() => setDialog(null)} />}
       {dialog !== null && typeof dialog === 'object' && 'reverse' in dialog && <ReverseDialog movement={dialog.reverse} onClose={() => setDialog(null)} />}
     </>
+  );
+}
+
+type LossCause = 'missing' | 'damaged_by_driver' | 'damaged_before_delivery';
+
+/**
+ * Crates missing or damaged on a trip (driver incentives V2, the client's
+ * crate table): missing after checking, or damaged in the driver's care, is
+ * recovered from the trip's driver at their next settlement — at what you
+ * give, else what that customer's crates recover, else the replacement
+ * cost; damaged before delivery is written off with no driver penalty.
+ */
+function DriverCratesDialog({ trip, types, today, currency, onClose }: { trip: TripCrates; types: CrateType[]; today: string; currency: string; onClose: () => void }) {
+  const customers = trip.stops.filter((s) => s.party.kind === 'customer');
+  const [from, setFrom] = useState('vehicle');
+  const active = types.filter((x) => x.isActive);
+  const [typeId, setTypeId] = useState(active[0]?.id ?? '');
+  const [quantity, setQuantity] = useState('');
+  const [cause, setCause] = useState<LossCause>('missing');
+  const [price, setPrice] = useState('');
+  const [reason, setReason] = useState('');
+  const [occurredOn, setOccurredOn] = useState(today);
+  const [problem, setProblem] = useState<string | null>(null);
+  const recover = cause !== 'damaged_before_delivery';
+  const save = useAction((body: unknown) => apiSend('POST', recover ? 'crates/losses/charge' : 'crates/losses', body), CRATE_WRITES, onClose);
+  const stop = customers.find((s) => s.stopId === from);
+  return (
+    <FormDialog
+      title={`Missing or damaged crates — trip ${trip.registrationNumber}`}
+      description={
+        <p>
+          {recover
+            ? trip.driverName
+              ? `Recovered from ${trip.driverName} at their next settlement. Blank price: what this customer's crates recover, else the replacement cost.`
+              : 'This trip has no driver to recover from.'
+            : 'Written off: damaged before delivery is no fault of the driver.'}
+        </p>
+      }
+      submitLabel={recover ? 'Recover from driver' : 'Write off'}
+      tone={recover ? undefined : 'danger'}
+      pending={save.isPending}
+      error={problem ?? save.error}
+      onClose={onClose}
+      onSubmit={() => {
+        const n = parseWholeNumber(quantity, 'the number of crates', 1, 100000);
+        if (!n.ok) return setProblem(n.error);
+        const p = recover && price.trim() ? parseMoney(price, 'the price', true) : null;
+        if (p && !p.ok) return setProblem(p.error);
+        if (reason.trim().length < 3) return setProblem('Say what happened to them.');
+        if (!typeId) return setProblem('Choose the crate type.');
+        setProblem(null);
+        save.mutate({
+          holderKind: stop ? 'customer' : 'vehicle',
+          holderId: stop ? stop.party.id : trip.vehicleId,
+          crateTypeId: typeId,
+          quantity: n.value,
+          recovery: recover ? 'driver' : 'absorbed',
+          cause,
+          unitCharge: p && p.ok ? p.value : undefined,
+          reason: reason.trim(),
+          occurredOn,
+          tripId: trip.tripId,
+        });
+      }}
+    >
+      <Field label="What happened">
+        {(p) => (
+          <select {...p} value={cause} onChange={(e) => setCause(e.target.value as LossCause)}>
+            <option value="missing">Missing after checking</option>
+            <option value="damaged_by_driver">Damaged by the driver</option>
+            <option value="damaged_before_delivery">Damaged before delivery (no driver penalty)</option>
+          </select>
+        )}
+      </Field>
+      <Field label="Where they were" hint="The vehicle, or the customer whose crates they are">
+        {(p) => (
+          <select {...p} value={from} onChange={(e) => setFrom(e.target.value)}>
+            <option value="vehicle">{trip.registrationNumber} (the vehicle)</option>
+            {customers.map((s) => (
+              <option key={s.stopId} value={s.stopId}>
+                {s.party.name}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+      <Field label="Crate type">
+        {(p) => (
+          <select {...p} value={typeId} onChange={(e) => setTypeId(e.target.value)}>
+            {active.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.code} — {x.name}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+      <Field label="Crates">{(p) => <input {...p} inputMode="numeric" value={quantity} onChange={(e) => setQuantity(e.target.value)} />}</Field>
+      {recover && (
+        <Field label={`Price per crate (${currency}, optional)`}>
+          {(p) => <input {...p} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} />}
+        </Field>
+      )}
+      <Field label="Details" wide>
+        {(p) => <input {...p} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Checked with the customer: 4 crates not returned" />}
+      </Field>
+      <Field label="Date">{(p) => <input {...p} type="date" max={today} value={occurredOn} onChange={(e) => setOccurredOn(e.target.value)} />}</Field>
+    </FormDialog>
   );
 }
 

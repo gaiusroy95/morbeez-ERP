@@ -153,6 +153,46 @@ export class FleetRepository {
     return (r.rowCount ?? 0) === 1;
   }
 
+  /** The vehicle's own mileage target (driver incentives V2); null: the company's. */
+  async mileageTarget(client: PoolClient, vehicleId: string): Promise<{ expected: string; minimum: string | null; tiers: unknown; version: number } | null> {
+    const r = await client.query(
+      'SELECT expected_km_per_litre::text AS expected, minimum_km_per_litre::text AS minimum, tiers, version FROM fleet.vehicle_mileage_target WHERE vehicle_id = $1',
+      [vehicleId],
+    );
+    return r.rows[0] ?? null;
+  }
+
+  /** Saved under its version: 0 inserts. False when someone else saved first. */
+  async saveMileageTarget(
+    client: PoolClient,
+    tenantId: string,
+    vehicleId: string,
+    userId: string,
+    version: number,
+    p: { expected: string; minimum: string | null; tiers: unknown },
+  ): Promise<boolean> {
+    const tiers = p.tiers === null ? null : JSON.stringify(p.tiers);
+    if (version === 0) {
+      const r = await client.query(
+        `INSERT INTO fleet.vehicle_mileage_target (vehicle_id, tenant_id, expected_km_per_litre, minimum_km_per_litre, tiers, updated_by)
+         VALUES ($1, $2, $3, $4, $5::jsonb, $6) ON CONFLICT (vehicle_id) DO NOTHING`,
+        [vehicleId, tenantId, p.expected, p.minimum, tiers, userId],
+      );
+      return (r.rowCount ?? 0) === 1;
+    }
+    const r = await client.query(
+      `UPDATE fleet.vehicle_mileage_target SET expected_km_per_litre = $2, minimum_km_per_litre = $3, tiers = $4::jsonb, updated_by = $5,
+         version = version + 1, updated_at = now() WHERE vehicle_id = $1 AND version = $6`,
+      [vehicleId, p.expected, p.minimum, tiers, userId, version],
+    );
+    return (r.rowCount ?? 0) === 1;
+  }
+
+  async removeMileageTarget(client: PoolClient, vehicleId: string, version: number): Promise<boolean> {
+    const r = await client.query('DELETE FROM fleet.vehicle_mileage_target WHERE vehicle_id = $1 AND version = $2', [vehicleId, version]);
+    return (r.rowCount ?? 0) === 1;
+  }
+
   async setVehicleStatus(client: PoolClient, vehicleId: string, status: string): Promise<void> {
     await client.query(
       'UPDATE trading_partners.vehicle SET status = $2, version = version + 1, updated_at = now() WHERE id = $1',

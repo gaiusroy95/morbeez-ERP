@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { bandsOf } from '../workforce/trip-incentives';
 import { DatabaseService } from '../../infra/database/database.service';
 import { AuditService } from '../../infra/audit/audit.service';
 import { ProductsRepository } from './repositories/products.repository';
@@ -74,6 +75,7 @@ export class ProductsService {
       if (dto.packSize !== undefined && before.kind !== 'egg') throw new BadRequestException('Only eggs come in trays');
       const uom = dto.baseUom ?? before.baseUom;
       if ((uom === 'kg' || uom === 'g') && dto.unitWeightKg != null) throw new BadRequestException('A product sold by weight needs no weight per unit');
+      if (dto.qualityBands && !bandsOf(dto.qualityBands)) throw new BadRequestException('Quality bands: each up to a higher loss % than the one before');
       const after = await this.products.updateWithClient(client, id, dto.version, {
         name: dto.name,
         category: dto.category,
@@ -82,6 +84,7 @@ export class ProductsService {
         packSize: dto.packSize,
         lossTolerancePct: dto.lossTolerancePct,
         unitWeightKg: dto.unitWeightKg,
+        qualityBands: dto.qualityBands === undefined ? undefined : dto.qualityBands === null ? null : dto.qualityBands.map((b) => ({ upToPct: b.upToPct, payoutPct: b.payoutPct })),
       });
 
       await this.audit.record(client, {

@@ -30,7 +30,7 @@ export const KIND_LABEL: Record<CrateMovementKind, string> = {
   correction: 'Correction',
 };
 export const HOLDER_LABEL: Record<CrateHolderKind, string> = { yard: 'Yard', customer: 'Customer', farmer: 'Farmer', vehicle: 'Vehicle' };
-const RECOVERY_LABEL = { absorbed: 'Written off', invoiced: 'Invoiced', deducted: 'Deducted from payable' } as const;
+const RECOVERY_LABEL = { absorbed: 'Written off', invoiced: 'Invoiced', deducted: 'Deducted from payable', driver: 'Recovered from the driver' } as const;
 
 export type HolderSel = { kind: CrateHolderKind; id: string | null };
 

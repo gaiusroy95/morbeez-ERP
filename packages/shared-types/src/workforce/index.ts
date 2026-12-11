@@ -9,7 +9,7 @@ export type AssignmentKind = 'trip' | 'warehouse' | 'loading' | 'grading' | 'mar
 export type AssignmentStatus = 'planned' | 'completed' | 'absent' | 'cancelled';
 export type IncentiveBasis = 'per_trip' | 'per_unit' | 'attendance';
 export type SettlementStatus = 'draft' | 'approved' | 'paid' | 'void';
-export type SettlementLineKind = 'basic' | 'incentive' | 'minimum_wage_topup' | 'adjustment' | 'advance_recovery';
+export type SettlementLineKind = 'basic' | 'incentive' | 'minimum_wage_topup' | 'adjustment' | 'advance_recovery' | 'crate_recovery';
 
 export interface PayrollSettings {
   defaultStateCode: string | null;
@@ -22,7 +22,12 @@ export interface PayRate {
   employeeId: string;
   payBasis: PayBasis;
   rate: string;
+  /** What a piece is; with a daily target, what its units are (kg). */
   unitLabel: string | null;
+  /** A daily target (the client, 12 Dec 2026): so many units a day covered by the basic pay... */
+  targetUnits?: string | null;
+  /** ...and each unit above it that day paid this. */
+  overTargetRate?: string | null;
   effectiveFrom: string;
   effectiveTo: string | null;
 }
@@ -201,6 +206,14 @@ export interface WorkerProfileBody {
   address?: string | null;
 }
 
+/** One driver's incentive rules: their own on/off and percentage in place of the company's, each beside the company's. */
+export interface DriverOwnIncentives {
+  employeeId: string;
+  /** False: they follow the company's rules (Settings → Rates & rules). */
+  custom: boolean;
+  rules: { kind: string; label: string; base: string; enabled: boolean; percent: string; companyEnabled: boolean; companyPercent: string }[];
+}
+
 /** The owner's incentive rules for drivers (driver app D7): each on or off, a percentage of its base. */
 export interface DriverIncentiveSettings {
   /** 0 until saved: every incentive off. */
@@ -218,14 +231,46 @@ export interface IncentiveConditions {
   minCollected: string;
   /** Crates: at least this many brought back. */
   minCrates: number;
-  /** Quality: deliveries that may be short. */
-  qualityShortAllowed: number;
-  /** Performance: stops that may be left undone. */
-  performanceSkipsAllowed: number;
   /** Data quality: what must be recorded. */
   dataQualityNeeds: { km: boolean; deliveryPhotos: boolean; bills: boolean };
   /** Trip completion: also when closed as an approved exception. */
   completionOnException: boolean;
+  /** Mileage: the company's slabs, by % of the vehicle's target reached (a vehicle may have its own). */
+  mileageTiers: PayoutTier[];
+  /** Quality: the company's loss bands (a product may have its own). */
+  qualityBands: LossBand[];
+  /** Performance: each KPI's weight, 100 in all. */
+  kpiWeights: KpiWeights;
+  /** Performance: the score's slabs. */
+  kpiPayout: PayoutTier[];
+}
+
+/** A slab: from this much (% of a target, or score points) up, this % of the base is paid. */
+export interface PayoutTier {
+  fromPct: number;
+  payoutPct: number;
+}
+
+/** A loss band: up to this loss %, this % of the goods' value is paid; above the last, nothing. */
+export interface LossBand {
+  upToPct: number;
+  payoutPct: number;
+}
+
+export type KpiKey = 'onTime' | 'collection' | 'stops' | 'crates' | 'quality' | 'data' | 'complaints';
+export type KpiWeights = Record<KpiKey, number>;
+
+/** A driver's crate recovery (V2): missing or driver-damaged crates, deducted at their next settlement. */
+export interface DriverRecovery {
+  id: string;
+  employeeId: string;
+  tripId: string;
+  tripNumber: string;
+  crateLossId: string;
+  amount: string;
+  description: string;
+  workDate: string;
+  settlementId: string | null;
 }
 
 /** A trip's incentives for its driver: kept at the owner's close ([final]), else what it would pay now. */

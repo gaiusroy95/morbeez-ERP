@@ -31,6 +31,9 @@ interface CustomerRow {
   do_not_call: boolean;
   whatsapp_orders: boolean;
   call_time: string | null;
+  crate_incentive: boolean;
+  crate_missing_recovery: string | null;
+  crate_damage_recovery: string | null;
   qr_token: string;
   status: 'active' | 'archived';
   version: number;
@@ -69,6 +72,9 @@ function toRecord(row: CustomerRow): CustomerRecord {
     doNotCall: row.do_not_call ?? false,
     whatsappOrders: row.whatsapp_orders ?? true,
     callTime: row.call_time ?? null,
+    crateIncentive: row.crate_incentive ?? true,
+    crateMissingRecovery: row.crate_missing_recovery ?? null,
+    crateDamageRecovery: row.crate_damage_recovery ?? null,
     qrToken: row.qr_token,
     status: row.status,
     version: row.version,
@@ -193,6 +199,9 @@ export class CustomersRepository {
       doNotCall: boolean;
       whatsappOrders: boolean;
       callTime: string | null;
+      crateIncentive: boolean;
+      crateMissingRecovery: string | null;
+      crateDamageRecovery: string | null;
     }>,
   ): Promise<CustomerRecord> {
     const result = await client.query<{ id: string }>(
@@ -206,6 +215,9 @@ export class CustomersRepository {
          landmark = CASE WHEN $11::boolean THEN $12 ELSE landmark END,
          whatsapp_orders = COALESCE($13, whatsapp_orders),
          call_time = CASE WHEN $14::boolean THEN $15::time ELSE call_time END,
+         crate_incentive = COALESCE($16, crate_incentive),
+         crate_missing_recovery = CASE WHEN $17::boolean THEN $18::numeric ELSE crate_missing_recovery END,
+         crate_damage_recovery = CASE WHEN $19::boolean THEN $20::numeric ELSE crate_damage_recovery END,
          version = version + 1,
          updated_at = now()
        WHERE id = $1 AND version = $2
@@ -226,6 +238,11 @@ export class CustomersRepository {
         fields.whatsappOrders ?? null,
         'callTime' in fields,
         fields.callTime ?? null,
+        fields.crateIncentive ?? null,
+        'crateMissingRecovery' in fields,
+        fields.crateMissingRecovery ?? null,
+        'crateDamageRecovery' in fields,
+        fields.crateDamageRecovery ?? null,
       ],
     );
     if (result.rowCount === 0) {

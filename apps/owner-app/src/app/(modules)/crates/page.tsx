@@ -197,7 +197,7 @@ function Crates({ today, timeZone }: { today: string; timeZone: string }) {
           ) : tripCrates.error || !tripCrates.data ? (
             <ErrorState error={tripCrates.error} onRetry={() => tripCrates.refetch()} />
           ) : (
-            <TripCratesView trip={tripCrates.data} types={typeList} today={today} timeZone={timeZone} currency={currency} canWrite={can('crates:write')} />
+            <TripCratesView trip={tripCrates.data} types={typeList} today={today} timeZone={timeZone} currency={currency} canWrite={can('crates:write')} canCharge={can('crates:charge')} />
           )}
         </Panel>
       )}

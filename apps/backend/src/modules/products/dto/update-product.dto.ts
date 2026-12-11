@@ -1,5 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsInt, IsNumber, IsOptional, IsString, Max, Min, MinLength, ValidateIf } from 'class-validator';
+import { Type } from 'class-transformer';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsNumber, IsOptional, IsString, Max, Min, MinLength, ValidateIf, ValidateNested } from 'class-validator';
+import { LossBandDto } from '../../workforce/dto/payroll.dto';
 import { VALID_UOMS } from '../entities/product.entity';
 
 export class UpdateProductDto {
@@ -51,4 +53,13 @@ export class UpdateProductDto {
   @Min(0.0001)
   @Max(1000)
   unitWeightKg?: number | null;
+
+  @ApiPropertyOptional({ type: [LossBandDto], nullable: true, description: "Its own loss bands for the driver's quality incentive, rising; null: the company's" })
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(10)
+  @ValidateNested({ each: true })
+  @Type(() => LossBandDto)
+  qualityBands?: LossBandDto[] | null;
 }

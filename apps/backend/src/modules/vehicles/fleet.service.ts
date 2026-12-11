@@ -10,6 +10,7 @@ import { TaxRulesService } from '../tax-rules/tax-rules.service';
 import { TaxRulesRepository } from '../tax-rules/repositories/tax-rules.repository';
 import { DeducteeType } from '../tax-rules/entities/tax-rules.entity';
 import { assertRealDate } from '../../common/period';
+import { tiersOf } from '../workforce/trip-incentives';
 import { deducteeTypeFromPan } from '../../common/india';
 import {
   compareMoney,
@@ -51,6 +52,7 @@ import {
   HireSuggestion,
   LoanView,
   VehicleDetail,
+  VehicleMileageTarget,
   VehicleOverview,
 } from './entities/fleet.entity';
 import {
@@ -68,6 +70,8 @@ import {
   RecordFuelDto,
   RecordHireBillDto,
   RecordMaintenanceDto,
+  RemoveMileageTargetDto,
+  VehicleMileageTargetDto,
   VehicleProfileDto,
 } from './dto/fleet.dto';
 
@@ -289,6 +293,7 @@ export class FleetService {
       loans: loanViews,
       hireContracts: await this.repo.contracts(client, vehicleId),
       hireBills: await this.repo.bills(client, vehicleId, null),
+      mileageTarget: await this.mileageTargetWithClient(client, vehicleId),
     };
   }
 
@@ -357,6 +362,50 @@ export class FleetService {
       const fills = await this.repo.fuel(client, vehicleId, null, null);
       const since = addDays(books.today, -90);
       return { last: lastFullTankMileage(fills), averageKmPerLitre: fuelEconomy(fills.filter((f) => f.filledOn >= since)).kmPerLitre };
+    });
+  }
+
+  /** The vehicle's own mileage target (driver incentives V2); null: the company's. */
+  async mileageTargetWithClient(client: PoolClient, vehicleId: string): Promise<VehicleMileageTarget | null> {
+    const row = await this.repo.mileageTarget(client, vehicleId);
+    if (!row) return null;
+    return { expectedKmPerLitre: row.expected, minimumKmPerLitre: row.minimum, tiers: tiersOf(row.tiers), version: row.version };
+  }
+
+  /** Its own target, minimum and slabs for the mileage incentive; a change applies to trips closed after it. */
+  saveMileageTarget(tenantId: string, userId: string, vehicleId: string, dto: VehicleMileageTargetDto): Promise<VehicleDetail> {
+    if (dto.minimumKmPerLitre && dto.minimumKmPerLitre > dto.expectedKmPerLitre) throw new BadRequestException('The minimum km/l can\'t be above the expected');
+    const tiers = dto.tiers?.length ? dto.tiers.map((x) => ({ fromPct: x.fromPct, payoutPct: x.payoutPct })) : null;
+    if (tiers && !tiersOf(tiers)) throw new BadRequestException('Mileage slabs: each from a higher % than the one before');
+    return this.db.withTenant(tenantId, async (client) => {
+      const v = await this.liveVehicle(client, vehicleId);
+      const before = await this.mileageTargetWithClient(client, vehicleId);
+      const p = { expected: dto.expectedKmPerLitre.toFixed(2), minimum: dto.minimumKmPerLitre ? dto.minimumKmPerLitre.toFixed(2) : null, tiers };
+      const ok = await this.repo.saveMileageTarget(client, tenantId, vehicleId, userId, dto.version, p);
+      if (!ok) throw new ConflictException(`${v.registration_number}'s mileage target was changed by someone else — reload and try again`);
+      await this.audit.record(client, {
+        tenantId,
+        actorUserId: userId,
+        action: before ? 'update' : 'create',
+        entityType: 'vehicle_mileage_target',
+        entityId: vehicleId,
+        before: before as unknown as Record<string, unknown> | undefined,
+        after: p,
+      });
+      return this.detail(client, vehicleId);
+    });
+  }
+
+  /** Back to the company's target and slabs. */
+  removeMileageTarget(tenantId: string, userId: string, vehicleId: string, dto: RemoveMileageTargetDto): Promise<VehicleDetail> {
+    return this.db.withTenant(tenantId, async (client) => {
+      const before = await this.mileageTargetWithClient(client, vehicleId);
+      if (!before) throw new NotFoundException('This vehicle has no mileage target of its own');
+      if (!(await this.repo.removeMileageTarget(client, vehicleId, dto.version))) {
+        throw new ConflictException('The mileage target was changed by someone else — reload and try again');
+      }
+      await this.audit.record(client, { tenantId, actorUserId: userId, action: 'archive', entityType: 'vehicle_mileage_target', entityId: vehicleId, before: before as unknown as Record<string, unknown> });
+      return this.detail(client, vehicleId);
     });
   }
 

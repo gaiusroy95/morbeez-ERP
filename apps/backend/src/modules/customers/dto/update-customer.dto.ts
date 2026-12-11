@@ -65,6 +65,25 @@ export class UpdateCustomerDto {
   @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'callTime must be HH:MM' })
   callTime?: string | null;
 
+  @ApiPropertyOptional({ description: 'Their crate returns earn the driver the crate incentive' })
+  @IsOptional()
+  @IsBoolean()
+  crateIncentive?: boolean;
+
+  @ApiPropertyOptional({ description: "Recovered from the driver per missing crate of theirs; null: the crate's replacement cost", nullable: true })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  @Max(100000)
+  crateMissingRecovery?: number | null;
+
+  @ApiPropertyOptional({ description: "Recovered from the driver per crate of theirs the driver damages; null: the crate's replacement cost", nullable: true })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  @Max(100000)
+  crateDamageRecovery?: number | null;
+
   @ApiPropertyOptional({ description: 'How a driver finds the shop; null or blank clears it', nullable: true })
   @IsOptional()
   @IsString()

@@ -97,7 +97,13 @@ export class RecordLossDto {
   @ApiPropertyOptional({ description: 'Not for the yard' }) @IsOptional() @IsUUID() holderId?: string;
   @ApiProperty() @IsUUID() crateTypeId!: string;
   @ApiProperty() @IsInt() @Min(1) @Max(100000) quantity!: number;
-  @ApiProperty({ enum: ['absorbed', 'charge'], description: 'charge: invoice a customer, or deduct from a farmer' }) @IsIn(['absorbed', 'charge']) recovery!: 'absorbed' | 'charge';
+  @ApiProperty({ enum: ['absorbed', 'charge', 'driver'], description: "charge: invoice a customer, or deduct from a farmer; driver: recover from the trip's driver at their next settlement" })
+  @IsIn(['absorbed', 'charge', 'driver'])
+  recovery!: 'absorbed' | 'charge' | 'driver';
+  @ApiPropertyOptional({ enum: ['missing', 'damaged_by_driver', 'damaged_before_delivery'], description: 'Why they went; a driver recovery needs missing or damaged_by_driver' })
+  @IsOptional()
+  @IsIn(['missing', 'damaged_by_driver', 'damaged_before_delivery'])
+  cause?: 'missing' | 'damaged_by_driver' | 'damaged_before_delivery';
   @ApiPropertyOptional({ description: 'Per crate; defaults to its replacement cost' }) @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) unitCharge?: number;
   @ApiProperty() @IsString() @MinLength(3) @MaxLength(300) reason!: string;
   @ApiPropertyOptional() @IsOptional() @Matches(ISO_DATE, DATE) occurredOn?: string;

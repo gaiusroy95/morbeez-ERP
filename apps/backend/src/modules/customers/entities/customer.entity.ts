@@ -48,6 +48,12 @@ export interface CustomerRecord {
   whatsappOrders: boolean;
   /** When they like to be called about their order, HH:MM; null when it doesn't matter. */
   callTime: string | null;
+  /** Their crate returns earn the driver the crate incentive (V2); off for a customer who keeps crates. */
+  crateIncentive: boolean;
+  /** What a crate of theirs that goes missing in the driver's care recovers from the driver; null: its replacement cost. */
+  crateMissingRecovery: string | null;
+  /** What a crate of theirs the driver damages recovers from the driver; null: its replacement cost. */
+  crateDamageRecovery: string | null;
   /** Printed as a QR (MORBEEZ:C:<token>) for the shop; the driver scans it at the door (driver app D3). */
   qrToken: string;
   status: CustomerStatus;

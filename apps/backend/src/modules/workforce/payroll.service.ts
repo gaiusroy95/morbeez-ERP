@@ -9,11 +9,25 @@ import { assertRealDate } from '../../common/period';
 import { fromCents, moneyFromNumber, sumMoney, toCents } from '../../common/money';
 import { PayrollRepository } from './repositories/payroll.repository';
 import { computeEarnings, inForceOn, WorkDay } from './payroll-math';
-import { conditionsOf, dayPayOf, IncentiveKind, IncentiveLine, IncentiveRules, INCENTIVE_BASE, INCENTIVE_KINDS, INCENTIVE_LABEL, SUGGESTED_PERCENT } from './trip-incentives';
+import {
+  bandsOf,
+  conditionsOf,
+  dayPayOf,
+  IncentiveKind,
+  IncentiveLine,
+  IncentiveRules,
+  INCENTIVE_BASE,
+  INCENTIVE_KINDS,
+  INCENTIVE_LABEL,
+  SUGGESTED_PERCENT,
+  tiersOf,
+  weightsOf,
+} from './trip-incentives';
 import {
   AdvanceRecord,
   AssignmentRecord,
   DriverIncentiveSettings,
+  DriverOwnIncentives,
   EarningsPreview,
   TripIncentiveRow,
   IncentiveRule,
@@ -27,6 +41,7 @@ import {
   CreateAssignmentDto,
   DraftSettlementsDto,
   DriverIncentivesDto,
+  DriverOwnIncentivesDto,
   IncentiveRuleDto,
   MinimumWageDto,
   PayRateDto,
@@ -35,6 +50,7 @@ import {
   RecordAdvanceDto,
   UpdateAssignmentDto,
   VoidSettlementDto,
+  IncentiveConditionsDto,
   WorkerProfileDto,
 } from './dto/payroll.dto';
 
@@ -45,6 +61,19 @@ const qty = (n: number | null | undefined, places: 2 | 3) => (n === null || n ==
 
 function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
+}
+
+/** The owner's conditions as sent, each V2 slab, band or weight left out kept as saved. */
+function mergedConditions(sent: IncentiveConditionsDto, saved: unknown): Record<string, unknown> {
+  const was = conditionsOf(saved);
+  return {
+    ...sent,
+    minCollected: sent.minCollected.toFixed(2),
+    mileageTiers: sent.mileageTiers ?? was.mileageTiers,
+    qualityBands: sent.qualityBands ?? was.qualityBands,
+    kpiWeights: sent.kpiWeights ?? was.kpiWeights,
+    kpiPayout: sent.kpiPayout ?? was.kpiPayout,
+  };
 }
 
 /**
@@ -159,8 +188,16 @@ export class PayrollService {
    */
   addRate(tenantId: string, userId: string, employeeId: string, dto: PayRateDto): Promise<WorkerDetail> {
     assertRealDate(dto.effectiveFrom, 'effectiveFrom');
-    const unitLabel = dto.payBasis === 'piece' ? clean(dto.unitLabel) : null;
+    // A daily target (the client, 12 Dec 2026): so many units a day, then so much a unit above it.
+    const hasTarget = dto.targetUnits !== undefined && dto.targetUnits !== null;
+    const hasOver = dto.overTargetRate !== undefined && dto.overTargetRate !== null;
+    if (hasTarget !== hasOver) throw new BadRequestException('A daily target needs both: the units a day, and the rate for each unit above it');
+    if (hasTarget && dto.payBasis === 'piece') throw new BadRequestException('A piece rate already pays every unit — a daily target goes with daily, monthly or hourly pay');
+    const unitLabel = dto.payBasis === 'piece' || hasTarget ? clean(dto.unitLabel) : null;
     if (dto.payBasis === 'piece' && !unitLabel) throw new BadRequestException('Say what one piece is — crate, bag, kg');
+    if (hasTarget && !unitLabel) throw new BadRequestException('Say what the target is counted in — kg, crates');
+    const targetUnits = hasTarget ? dto.targetUnits!.toFixed(3) : null;
+    const overTargetRate = hasOver ? moneyFromNumber(dto.overTargetRate!) : null;
     return this.db.withTenant(tenantId, async (client) => {
       const worker = await this.repo.employeeExists(client, employeeId);
       if (!worker) throw new NotFoundException('Worker not found');
@@ -174,6 +211,8 @@ export class PayrollService {
         payBasis: dto.payBasis,
         rate: moneyFromNumber(dto.rate),
         unitLabel,
+        targetUnits,
+        overTargetRate,
         effectiveFrom: dto.effectiveFrom,
       });
       await this.audit.record(client, {
@@ -182,7 +221,7 @@ export class PayrollService {
         action: 'create',
         entityType: 'pay_rate',
         entityId: id,
-        after: { employeeId, payBasis: dto.payBasis, rate: moneyFromNumber(dto.rate), unitLabel, effectiveFrom: dto.effectiveFrom },
+        after: { employeeId, payBasis: dto.payBasis, rate: moneyFromNumber(dto.rate), unitLabel, targetUnits, overTargetRate, effectiveFrom: dto.effectiveFrom },
       });
       return this.workerDetail(client, employeeId);
     });
@@ -278,7 +317,9 @@ export class PayrollService {
         kind: 'trip',
         status: 'completed',
         hours: trip.hours,
-        units: `${trip.stops}.000`,
+        // The driver's units are the stops; the crew's are the kilos they loaded, credited at each farm stop
+        // (a loader paid per kg, or above a daily target, would otherwise count the stops as kilos).
+        units: role === 'driver' ? `${trip.stops}.000` : null,
         tripId,
         notes: role === 'driver' ? null : `Trip ${role}`,
       });
@@ -445,6 +486,7 @@ export class PayrollService {
     const covered = await this.repo.overlapping(client, worker.employeeId, from, to);
     const work = await this.repo.unsettledWork(client, worker.employeeId, from, to);
     const tripIncentives = await this.repo.tripIncentives(client, { employeeId: worker.employeeId, from, to, unsettled: true });
+    const recoveries = await this.repo.driverRecoveries(client, { employeeId: worker.employeeId, to, unsettled: true });
     const rates = await this.repo.ratesFor(client, worker.employeeId);
     const advances = (await this.repo.advances(client, worker.employeeId, true)).map((a) => ({ id: a.id, paidOn: a.paidOn, outstanding: a.outstanding }));
     const result = computeEarnings({
@@ -462,6 +504,7 @@ export class PayrollService {
       minimumWages: shared.minimumWages,
       minWagePolicy: shared.settings.minWagePolicy,
       adjustments: extra.adjustments,
+      recoveries: recoveries.map((r) => ({ description: `Crate recovery — ${r.description}`, amount: r.amount })),
       advances,
       maxAdvanceRecovery: extra.maxAdvanceRecovery,
     });
@@ -478,6 +521,7 @@ export class PayrollService {
       warnings: result.warnings,
       assignmentIds: work.map((a) => a.id),
       tripIncentiveIds: tripIncentives.map((i) => i.id),
+      driverRecoveryIds: recoveries.map((r) => r.id),
       blockedBy: covered
         ? `Overlaps settlement #${covered.settlement_number} (${covered.status})`
         : rates.length === 0
@@ -575,6 +619,7 @@ export class PayrollService {
         });
         await this.repo.linkAssignments(client, settlementId, preview.assignmentIds);
         await this.repo.linkTripIncentives(client, settlementId, preview.tripIncentiveIds);
+        await this.repo.linkDriverRecoveries(client, settlementId, preview.driverRecoveryIds);
         await this.audit.record(client, {
           tenantId,
           actorUserId: userId,
@@ -614,6 +659,7 @@ export class PayrollService {
    *   Dr Salaries and wages   basic + minimum-wage top-up ± adjustments
    *   Dr Worker incentives    incentives
    *   Cr Advances to workers  recovered
+   *   Cr Crate loss recoveries  crates recovered from a driver (V2)
    *   Cr Wages payable        net
    * A closed accounting period refuses it (the ledger's period lock).
    */
@@ -628,11 +674,13 @@ export class PayrollService {
       const wages = sum(['basic', 'minimum_wage_topup', 'adjustment']);
       const incentives = sum(['incentive']);
       const recovered = sumMoney(lines.filter((l) => l.kind === 'advance_recovery').map((l) => l.amount.replace('-', '')));
+      const crates = sumMoney(lines.filter((l) => l.kind === 'crate_recovery').map((l) => l.amount.replace('-', '')));
       const { today, timezone } = await this.repo.today(client);
       const ledgerLines: LedgerLineInput[] = [
         toCents(wages) >= 0n ? { account: 'salaries_wages', debit: wages } : { account: 'salaries_wages', credit: fromCents(-toCents(wages)) },
         { account: 'incentives_expense', debit: incentives },
         { account: 'employee_advance', credit: recovered },
+        { account: 'crate_recoveries', credit: crates },
         { account: 'wages_payable', credit: s.net },
       ];
       const entryId = await this.ledger.postSystemWithClient(client, {
@@ -733,6 +781,7 @@ export class PayrollService {
       if (!ok) throw new ConflictException('This settlement was changed by someone else — reload and try again');
       await this.repo.unlinkAssignments(client, id);
       await this.repo.unlinkTripIncentives(client, id);
+      await this.repo.unlinkDriverRecoveries(client, id);
       await this.audit.record(client, { tenantId, actorUserId: userId, action: 'update', entityType: 'settlement', entityId: id, before: { status: s.status }, after: { status: 'void', reason: dto.reason.trim(), entryId } });
       return this.settlementDetail(client, id);
     });
@@ -768,8 +817,13 @@ export class PayrollService {
   saveDriverIncentives(tenantId: string, userId: string, dto: DriverIncentivesDto): Promise<DriverIncentiveSettings> {
     const kinds = new Set(dto.rules.map((r) => r.kind));
     if (kinds.size !== dto.rules.length) throw new BadRequestException('Each incentive once');
-    if (dto.rules.some((r) => r.kind === 'mileage' && r.enabled) && !dto.targetKmPerLitre) {
-      throw new BadRequestException('The mileage incentive needs a km/l target');
+    // A vehicle may have its own target (fleet); the company's is for those without.
+    if (dto.conditions) {
+      const c = dto.conditions;
+      if (c.mileageTiers && !tiersOf(c.mileageTiers)) throw new BadRequestException('Mileage slabs: each from a higher % than the one before');
+      if (c.qualityBands && !bandsOf(c.qualityBands)) throw new BadRequestException('Quality bands: each up to a higher loss % than the one before');
+      if (c.kpiPayout && !tiersOf(c.kpiPayout)) throw new BadRequestException('Performance bands: each from a higher score than the one before');
+      if (c.kpiWeights && !weightsOf(c.kpiWeights)) throw new BadRequestException('Performance weights: whole numbers, 100 in all');
     }
     return this.db
       .withTenant(tenantId, async (client) => {
@@ -778,8 +832,8 @@ export class PayrollService {
           targetKmPerLitre: dto.targetKmPerLitre === undefined || dto.targetKmPerLitre === null ? null : dto.targetKmPerLitre.toFixed(2),
           nightFrom: dto.nightFrom,
           nightUntil: dto.nightUntil,
-          // Left out, the conditions stay as they were.
-          conditions: dto.conditions ? { ...dto.conditions, minCollected: dto.conditions.minCollected.toFixed(2) } : before.conditions,
+          // Left out, the conditions stay as they were; so does each of V2's slabs and bands left out.
+          conditions: dto.conditions ? mergedConditions(dto.conditions, before.conditions) : before.conditions,
           rules: dto.rules.map((r) => ({ kind: r.kind, enabled: r.enabled, percent: r.percent.toFixed(3) })),
         });
         if (!ok) throw new ConflictException('The incentive rules were changed by someone else — reload and try again');
@@ -796,9 +850,70 @@ export class PayrollService {
       .then(() => this.getDriverIncentives(tenantId));
   }
 
-  /** The rules as the engine reads them. */
-  async incentiveRulesWithClient(client: PoolClient): Promise<IncentiveRules> {
+  /** One driver's incentive rules: their own where set, each beside the company's (the client, 12 Dec 2026). */
+  getDriverOwnIncentives(tenantId: string, employeeId: string): Promise<DriverOwnIncentives> {
+    return this.db.withTenant(tenantId, (client) => this.driverOwnIncentivesWithClient(client, employeeId));
+  }
+
+  private async driverOwnIncentivesWithClient(client: PoolClient, employeeId: string): Promise<DriverOwnIncentives> {
+    if (!(await this.repo.employeeExists(client, employeeId))) throw new NotFoundException('Worker not found');
+    const company = await this.repo.driverIncentiveRules(client);
+    const own = await this.repo.driverOwnIncentiveRules(client, employeeId);
+    return {
+      employeeId,
+      custom: own.length > 0,
+      rules: INCENTIVE_KINDS.map((kind) => {
+        const c = company.rules.find((r) => r.kind === kind);
+        const companyEnabled = c?.enabled ?? false;
+        const companyPercent = c?.percent ?? SUGGESTED_PERCENT[kind];
+        const mine = own.find((r) => r.kind === kind);
+        return {
+          kind,
+          label: INCENTIVE_LABEL[kind],
+          base: INCENTIVE_BASE[kind],
+          enabled: mine?.enabled ?? companyEnabled,
+          percent: mine?.percent ?? companyPercent,
+          companyEnabled,
+          companyPercent,
+        };
+      }),
+    };
+  }
+
+  /**
+   * Saves a driver's own rules as a whole; an empty list puts them back on
+   * the company's. Trips already closed keep what they were worked out with.
+   */
+  saveDriverOwnIncentives(tenantId: string, userId: string, employeeId: string, dto: DriverOwnIncentivesDto): Promise<DriverOwnIncentives> {
+    const kinds = new Set(dto.rules.map((r) => r.kind));
+    if (kinds.size !== dto.rules.length) throw new BadRequestException('Each incentive once');
+    return this.db.withTenant(tenantId, async (client) => {
+      const worker = await this.repo.employeeExists(client, employeeId);
+      if (!worker) throw new NotFoundException('Worker not found');
+      if (dto.rules.length > 0 && worker.role_type !== 'driver') throw new BadRequestException('Only a driver has incentive rules of their own');
+      const before = await this.repo.driverOwnIncentiveRules(client, employeeId);
+      const rules = dto.rules.map((r) => ({ kind: r.kind, enabled: r.enabled, percent: r.percent.toFixed(3) }));
+      await this.repo.replaceDriverOwnIncentiveRules(client, tenantId, userId, employeeId, rules);
+      await this.audit.record(client, {
+        tenantId,
+        actorUserId: userId,
+        action: 'update',
+        entityType: 'driver_incentive_override',
+        entityId: employeeId,
+        before: { rules: before },
+        after: { rules },
+      });
+      return this.driverOwnIncentivesWithClient(client, employeeId);
+    });
+  }
+
+  /** The rules as the engine reads them; for a driver, their own in place of the company's where set. */
+  async incentiveRulesWithClient(client: PoolClient, employeeId?: string): Promise<IncentiveRules> {
     const saved = await this.repo.driverIncentiveRules(client);
+    if (employeeId) {
+      const own = await this.repo.driverOwnIncentiveRules(client, employeeId);
+      if (own.length > 0) saved.rules = [...saved.rules.filter((r) => !own.some((o) => o.kind === r.kind)), ...own];
+    }
     return {
       rules: saved.rules.filter((r): r is { kind: IncentiveKind; enabled: boolean; percent: string } => (INCENTIVE_KINDS as readonly string[]).includes(r.kind)),
       targetKmPerLitre: saved.targetKmPerLitre,

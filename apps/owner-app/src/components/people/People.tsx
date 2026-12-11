@@ -12,7 +12,7 @@ import { FilterTabs } from '@/components/ui/ListControls';
 import { ErrorState, SkeletonLines } from '@/components/ui/Panel';
 import { presetRange, RangeControls } from '@/components/accounting/RangeControls';
 import { DOC_LABEL, KIND_LABEL, VehiclePanel } from '@/components/fleet/Vehicles';
-import { rateLabel, ROLE_LABEL } from '@/components/workforce/Workers';
+import { payLabel, ROLE_LABEL } from '@/components/workforce/Workers';
 import type { DateRange } from '@/lib/hooks/use-accounting';
 import { useEconomics, useFleetVehicle } from '@/lib/hooks/use-fleet';
 import { useVehicleTrips } from '@/lib/hooks/use-admin';
@@ -98,7 +98,7 @@ export function WorkerCards({
                   {t(ROLE_LABEL[w.roleType] ?? w.roleType)}
                   {w.phone ? ` · ${displayLogin(w.phone)}` : ''}
                 </span>
-                {currency && <span className="party-detail">{rateLabel(w.currentRate, currency)}</span>}
+                {currency && <span className="party-detail">{payLabel(w.currentRate, currency)}</span>}
               </span>
               <span className="party-side">
                 <span className="list-card-status" data-tone={state.tone}>

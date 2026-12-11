@@ -3015,3 +3015,88 @@ dl.request-facts dd {
   font-weight: 600;
   color: var(--ink);
 }
+
+/* Driver incentives V2 (the client, 11 Dec 2026): slabs and bands — a
+   vehicle's mileage slabs, a product's quality bands, the company's. */
+.steps-editor {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  min-width: 0;
+}
+.table.compact th,
+.table.compact td {
+  padding: 4px 8px;
+}
+.steps-editor .percent-input {
+  width: 5.5rem;
+  text-align: right;
+}
+
+/* The trip's short deliveries, each marked with who caused it. */
+.shortfall-faults {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.shortfall-faults h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.shortfall-faults li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.shortfall-faults li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.shortfall-faults select {
+  max-width: 100%;
+}
+
+/* A driver's own incentive rules (Add worker, the driver's page). */
+.own-incentives {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.own-incentives li {
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
+.own-incentives li.muted-row .checkbox-row {
+  color: var(--ink-muted);
+}
+.own-incentive-line {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.35rem 0 0.15rem 1.6rem;
+  min-width: 0;
+}
+.own-incentive-line .percent-input {
+  width: 4.5rem;
+  flex: none;
+}
+.own-incentive-line span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.own-incentives .incentive-base {
+  display: block;
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+  padding-left: 1.6rem;
+}
+.own-incentive-list {
+  margin: 0 0 0.75rem;
+  padding-left: 1.1rem;
+}
+.own-incentive-list li {
+  margin: 0.15rem 0;
+}

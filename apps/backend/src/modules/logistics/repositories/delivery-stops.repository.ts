@@ -35,6 +35,18 @@ export class DeliveryStopsRepository {
     }
   }
 
+  /** The owner's verdict on a shortfall of this trip; false when it isn't one of the trip's. */
+  async judgeShortfallWithClient(client: PoolClient, tripId: string, shortfallId: string, fault: string, userId: string): Promise<{ before: string | null } | null> {
+    const r = await client.query<{ before: string | null }>(
+      `UPDATE fulfilment.delivery_shortfall d SET fault = $3, fault_set_by = $4, fault_set_at = now()
+       FROM fulfilment.trip_stop s, (SELECT fault AS before FROM fulfilment.delivery_shortfall WHERE id = $2) b
+       WHERE d.id = $2 AND s.id = d.trip_stop_id AND s.trip_id = $1
+       RETURNING b.before`,
+      [tripId, shortfallId, fault, userId],
+    );
+    return r.rows[0] ?? null;
+  }
+
   /** The completed deliveries of a trip, by stop id. */
   async outcomesForTripWithClient(client: PoolClient, tripId: string): Promise<Map<string, DeliveryOutcome>> {
     const pods = await client.query<{ stop_id: string; recipient_name: string; qr_status: DeliveryOutcome['qrStatus']; qr_note: string | null; all_unloaded: boolean | null }>(
@@ -43,8 +55,8 @@ export class DeliveryStopsRepository {
        WHERE s.trip_id = $1`,
       [tripId],
     );
-    const shorts = await client.query<{ stop_id: string; order_line_id: string; name: string; uom: string; ordered: string; delivered: string; reason: DeliveryShortfall['reason']; note: string | null }>(
-      `SELECT d.trip_stop_id AS stop_id, d.order_line_id, p.name, p.base_uom AS uom, d.ordered_quantity::text AS ordered,
+    const shorts = await client.query<{ id: string; stop_id: string; order_line_id: string; name: string; uom: string; ordered: string; delivered: string; reason: DeliveryShortfall['reason']; note: string | null; fault: DeliveryShortfall['fault'] }>(
+      `SELECT d.id, d.fault, d.trip_stop_id AS stop_id, d.order_line_id, p.name, p.base_uom AS uom, d.ordered_quantity::text AS ordered,
               d.delivered_quantity::text AS delivered, d.reason, d.note
        FROM fulfilment.delivery_shortfall d
        JOIN fulfilment.trip_stop s ON s.id = d.trip_stop_id
@@ -74,7 +86,18 @@ export class DeliveryStopsRepository {
         allUnloaded: p.all_unloaded,
         shortfalls: shorts.rows
           .filter((s) => s.stop_id === p.stop_id)
-          .map((s) => ({ orderLineId: s.order_line_id, productName: s.name, uom: s.uom, ordered: s.ordered, delivered: s.delivered, reason: s.reason, note: s.note })),
+          .map((s) => ({
+            id: s.id,
+            orderLineId: s.order_line_id,
+            productName: s.name,
+            uom: s.uom,
+            ordered: s.ordered,
+            delivered: s.delivered,
+            reason: s.reason,
+            note: s.note,
+            fault: s.fault,
+            countsAgainstDriver: s.fault ? s.fault === 'transport' : s.reason === 'damaged',
+          })),
         crates: { dropped: c?.dropped ?? 0, collected: c?.collected ?? 0 },
       });
     }

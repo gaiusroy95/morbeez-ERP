@@ -10,12 +10,14 @@ import {
   PayrollSettings,
   SettlementLine,
   SettlementRecord,
+  DriverRecoveryRow,
   TripIncentiveRow,
   WorkerDocument,
   WorkerRow,
 } from '../entities/payroll.entity';
 
 const RATE_COLUMNS = `r.id, r.employee_id, r.pay_basis, r.rate::text AS rate, r.unit_label,
+  r.target_units::text AS target_units, r.over_target_rate::text AS over_target_rate,
   r.effective_from::text AS effective_from, r.effective_to::text AS effective_to`;
 
 export const toRate = (r: Record<string, unknown>): PayRate => ({
@@ -24,6 +26,8 @@ export const toRate = (r: Record<string, unknown>): PayRate => ({
   payBasis: r.pay_basis as PayRate['payBasis'],
   rate: r.rate as string,
   unitLabel: r.unit_label as string | null,
+  targetUnits: (r.target_units as string | null | undefined) ?? null,
+  overTargetRate: (r.over_target_rate as string | null | undefined) ?? null,
   effectiveFrom: r.effective_from as string,
   effectiveTo: r.effective_to as string | null,
 });
@@ -169,6 +173,7 @@ export class PayrollRepository {
               p.work_state_code, p.joined_on::text AS joined_on, p.left_on::text AS left_on, p.phone, p.address,
               COALESCE(p.version, 0) AS profile_version,
               cur.id AS rate_id, cur.pay_basis, cur.rate::text AS rate, cur.unit_label,
+              cur.target_units::text AS target_units, cur.over_target_rate::text AS over_target_rate,
               cur.effective_from::text AS effective_from, cur.effective_to::text AS effective_to,
               COALESCE((SELECT SUM(ad.amount) FROM workforce.advance ad WHERE ad.employee_id = e.id), 0)
                 - COALESCE((SELECT -SUM(l.amount) FROM workforce.settlement_line l JOIN workforce.settlement s ON s.id = l.settlement_id
@@ -199,7 +204,7 @@ export class PayrollRepository {
       address: row.address,
       profileVersion: Number(row.profile_version),
       currentRate: row.rate_id
-        ? toRate({ id: row.rate_id, employee_id: row.employee_id, pay_basis: row.pay_basis, rate: row.rate, unit_label: row.unit_label, effective_from: row.effective_from, effective_to: row.effective_to })
+        ? toRate({ id: row.rate_id, employee_id: row.employee_id, pay_basis: row.pay_basis, rate: row.rate, unit_label: row.unit_label, target_units: row.target_units, over_target_rate: row.over_target_rate, effective_from: row.effective_from, effective_to: row.effective_to })
         : null,
       advanceOutstanding: Number(row.advance_outstanding).toFixed(2),
     }));
@@ -275,7 +280,7 @@ export class PayrollRepository {
     client: PoolClient,
     tenantId: string,
     userId: string,
-    rate: { employeeId: string; payBasis: string; rate: string; unitLabel: string | null; effectiveFrom: string },
+    rate: { employeeId: string; payBasis: string; rate: string; unitLabel: string | null; targetUnits: string | null; overTargetRate: string | null; effectiveFrom: string },
   ): Promise<string> {
     await client.query(
       `UPDATE workforce.pay_rate SET effective_to = $2::date - 1
@@ -283,9 +288,9 @@ export class PayrollRepository {
       [rate.employeeId, rate.effectiveFrom],
     );
     const r = await client.query<{ id: string }>(
-      `INSERT INTO workforce.pay_rate (tenant_id, employee_id, pay_basis, rate, unit_label, effective_from, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-      [tenantId, rate.employeeId, rate.payBasis, rate.rate, rate.unitLabel, rate.effectiveFrom, userId],
+      `INSERT INTO workforce.pay_rate (tenant_id, employee_id, pay_basis, rate, unit_label, target_units, over_target_rate, effective_from, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+      [tenantId, rate.employeeId, rate.payBasis, rate.rate, rate.unitLabel, rate.targetUnits, rate.overTargetRate, rate.effectiveFrom, userId],
     );
     return r.rows[0].id;
   }
@@ -658,6 +663,33 @@ export class PayrollRepository {
     return true;
   }
 
+  /** One driver's own incentive rules; none when they follow the company's. */
+  async driverOwnIncentiveRules(client: PoolClient, employeeId: string): Promise<{ kind: string; enabled: boolean; percent: string }[]> {
+    const r = await client.query<{ kind: string; enabled: boolean; percent: string }>(
+      'SELECT kind, enabled, percent::numeric(7,3)::text AS percent FROM workforce.driver_incentive_override WHERE employee_id = $1',
+      [employeeId],
+    );
+    return r.rows;
+  }
+
+  /** Replaces them as a whole; an empty list goes back to the company's. */
+  async replaceDriverOwnIncentiveRules(
+    client: PoolClient,
+    tenantId: string,
+    userId: string,
+    employeeId: string,
+    rules: { kind: string; enabled: boolean; percent: string }[],
+  ): Promise<void> {
+    await client.query('DELETE FROM workforce.driver_incentive_override WHERE employee_id = $1', [employeeId]);
+    for (const x of rules) {
+      await client.query(
+        `INSERT INTO workforce.driver_incentive_override (tenant_id, employee_id, kind, enabled, percent, updated_by)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [tenantId, employeeId, x.kind, x.enabled, x.percent, userId],
+      );
+    }
+  }
+
   /** A trip's incentives, worked out once when it closes: a second close changes nothing. */
   async insertTripIncentives(
     client: PoolClient,
@@ -710,6 +742,39 @@ export class PayrollRepository {
   async linkTripIncentives(client: PoolClient, settlementId: string, ids: string[]): Promise<void> {
     if (ids.length === 0) return;
     await client.query('UPDATE workforce.trip_incentive SET settlement_id = $1 WHERE id = ANY($2) AND settlement_id IS NULL', [settlementId, ids]);
+  }
+
+  /** Crate recoveries the driver owes, not settled yet, up to [to] — a recovery approved after its trip's pay was settled comes off the next. */
+  async driverRecoveries(client: PoolClient, filter: { employeeId?: string; to?: string; unsettled?: boolean; tripId?: string }): Promise<DriverRecoveryRow[]> {
+    const r = await client.query(
+      `SELECT d.id, d.employee_id, d.trip_id, t.number AS trip_number, d.crate_loss_id, d.amount::text AS amount, d.description,
+              d.work_date::text AS work_date, d.settlement_id
+       FROM workforce.driver_recovery d JOIN fulfilment.trip t ON t.id = d.trip_id
+       WHERE ($1::uuid IS NULL OR d.employee_id = $1) AND ($2::date IS NULL OR d.work_date <= $2)
+         AND (NOT $3 OR d.settlement_id IS NULL) AND ($4::uuid IS NULL OR d.trip_id = $4)
+       ORDER BY d.work_date, d.created_at`,
+      [filter.employeeId ?? null, filter.to ?? null, filter.unsettled ?? false, filter.tripId ?? null],
+    );
+    return r.rows.map((x) => ({
+      id: x.id,
+      employeeId: x.employee_id,
+      tripId: x.trip_id,
+      tripNumber: x.trip_number,
+      crateLossId: x.crate_loss_id,
+      amount: x.amount,
+      description: x.description,
+      workDate: x.work_date,
+      settlementId: x.settlement_id,
+    }));
+  }
+
+  async linkDriverRecoveries(client: PoolClient, settlementId: string, ids: string[]): Promise<void> {
+    if (ids.length === 0) return;
+    await client.query('UPDATE workforce.driver_recovery SET settlement_id = $1 WHERE id = ANY($2) AND settlement_id IS NULL', [settlementId, ids]);
+  }
+
+  async unlinkDriverRecoveries(client: PoolClient, settlementId: string): Promise<void> {
+    await client.query('UPDATE workforce.driver_recovery SET settlement_id = NULL WHERE settlement_id = $1', [settlementId]);
   }
 
   async unlinkTripIncentives(client: PoolClient, settlementId: string): Promise<void> {

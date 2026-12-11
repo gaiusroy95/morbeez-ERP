@@ -86,13 +86,28 @@ export interface TripStopRecord {
 }
 
 export type ShortfallReason = 'customer_took_less' | 'damaged' | 'not_enough_on_vehicle' | 'quality_issue' | 'other';
+/** Whose fault a shortfall was (V2): transport (the driver's), the supplier's, or the customer's. */
+export type ShortfallFault = 'transport' | 'supplier' | 'customer';
 
 export interface DeliveryOutcome {
   recipientName: string;
   qrStatus: 'scanned' | 'not_scanned' | null;
   qrNote: string | null;
   allUnloaded: boolean | null;
-  shortfalls: { orderLineId: string; productName: string; uom: string; ordered: string; delivered: string; reason: ShortfallReason; note: string | null }[];
+  shortfalls: {
+    id: string;
+    orderLineId: string;
+    productName: string;
+    uom: string;
+    ordered: string;
+    delivered: string;
+    reason: ShortfallReason;
+    note: string | null;
+    /** The owner's verdict for the driver's quality incentive; null: not judged yet. */
+    fault: ShortfallFault | null;
+    /** Counts against the driver's quality incentive: judged transport, or not judged and damaged. */
+    countsAgainstDriver: boolean;
+  }[];
   crates: { dropped: number; collected: number };
 }
 

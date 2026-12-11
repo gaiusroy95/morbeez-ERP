@@ -41,13 +41,15 @@ android {
     }
 
     // Where the app finds the API (driver mode) and the owner web app (owner
-    // mode). Override either per build: ./gradlew assembleDebug
-    // -Pmorbeez.apiUrl=http://192.168.1.20:3000/ -Pmorbeez.ownerUrl=http://192.168.1.20:3001/
+    // mode). Debug and preview use the live hosted stack (gradle.properties).
+    // For a backend on this PC instead: ./gradlew assembleDebug
+    // -Pmorbeez.apiUrl=http://10.0.2.2:3000/ -Pmorbeez.ownerUrl=http://10.0.2.2:3001/
     buildTypes {
         debug {
-            // 10.0.2.2 is the host machine, as the Android emulator sees it.
-            buildConfigField("String", "API_BASE_URL", "\"${setting("morbeez.apiUrl", "http://10.0.2.2:3000/")}\"")
-            buildConfigField("String", "OWNER_WEB_URL", "\"${setting("morbeez.ownerUrl", "http://10.0.2.2:3001/")}\"")
+            // The live stack by default; 10.0.2.2 (this PC, as the emulator sees
+            // it) only when asked with -Pmorbeez.apiUrl / -Pmorbeez.ownerUrl.
+            buildConfigField("String", "API_BASE_URL", "\"${setting("morbeez.apiUrl", setting("morbeez.previewApiUrl", "https://morbeez-erp-33ba.onrender.com/"))}\"")
+            buildConfigField("String", "OWNER_WEB_URL", "\"${setting("morbeez.ownerUrl", setting("morbeez.previewOwnerUrl", "https://morbeez-erp.vercel.app/"))}\"")
         }
         release {
             isMinifyEnabled = false

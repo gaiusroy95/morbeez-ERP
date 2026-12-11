@@ -47,6 +47,12 @@ export interface CustomerRecord {
   whatsappOrders?: boolean;
   /** When they like to be called about their order, HH:MM. */
   callTime?: string | null;
+  /** Their crate returns earn the driver the crate incentive; off for a customer who keeps crates. */
+  crateIncentive?: boolean;
+  /** Recovered from the driver per missing crate of theirs; null: the crate's replacement cost. */
+  crateMissingRecovery?: string | null;
+  /** Recovered from the driver per crate of theirs the driver damages; null: replacement cost. */
+  crateDamageRecovery?: string | null;
   /** Printed as a QR (MORBEEZ:C:<token>) for the shop; the driver scans it at the door. */
   qrToken: string;
   /** Language for their statements and messages. Tax invoices stay in English. */
@@ -110,6 +116,8 @@ export interface ProductRecord {
   lossTolerancePct: string | null;
   /** What one unit weighs (kg), for a product not sold by weight — its KG share of trip costs (Master Spec v3 P5). */
   unitWeightKg?: string | null;
+  /** Its own loss bands for the driver's quality incentive; null: the company's. */
+  qualityBands?: { upToPct: number; payoutPct: number }[] | null;
   status: 'active' | 'archived';
   version: number;
 }
@@ -178,6 +186,10 @@ export interface UpdateCustomerBody {
   whatsappOrders?: boolean;
   /** When they like to be called about their order, HH:MM. */
   callTime?: string | null;
+  crateIncentive?: boolean;
+  /** Per crate; null: the crate's replacement cost. */
+  crateMissingRecovery?: number | null;
+  crateDamageRecovery?: number | null;
   landmark?: string | null;
   /** Both move the shop's map pin; both null take it away; left out, it stays. */
   latitude?: number | null;

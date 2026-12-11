@@ -91,6 +91,35 @@ describe('computeEarnings', () => {
     expect(piece.lines[0]).toMatchObject({ description: 'Piece rate — 215.500 crate', amount: '915.88' }); // 215.5 × 4.25 = 915.875
   });
 
+  // The client, 12 Dec 2026: a loader's basic pay + so much a kg above a daily target; or per kg alone.
+  describe('a daily target, then per unit above it', () => {
+    const target = (basis: PayRate['payBasis'], r: string, units: string, over: string): PayRate => ({ ...rate(basis, r), unitLabel: 'kg', targetUnits: units, overTargetRate: over });
+    it('day by day: only the kg above the target that day earn, at the rate for each', () => {
+      const r = computeEarnings(
+        base({
+          rates: [target('daily', '500.00', '1000.000', '0.50')],
+          // 1,400 kg (two jobs), 800 kg, exactly 1,000 kg: 400 over on one day only — the short day doesn't offset it.
+          work: [day('2026-09-02', { units: '900' }), day('2026-09-02', { kind: 'loading', units: '500' }), day('2026-09-03', { units: '800' }), day('2026-09-04', { units: '1000' })],
+        }),
+      );
+      expect(r.lines.map((l) => [l.kind, l.description, l.amount])).toEqual([
+        ['basic', 'Daily wage — 3 day(s)', '1500.00'],
+        ['incentive', 'Above the target of 1000 kg a day — 400 kg over, on 1 day(s)', '200.00'],
+      ]);
+      expect(r.gross).toBe('1700.00');
+    });
+    it('with a monthly salary too, the units exact to the gram', () => {
+      const r = computeEarnings(base({ rates: [target('monthly', '15000.00', '800.000', '0.75')], work: [day('2026-09-02', { units: '1000.5' }), day('2026-09-05', { units: '850' })] }));
+      const inc = r.lines.find((l) => l.kind === 'incentive');
+      expect(inc).toMatchObject({ quantity: '250.500', rate: '0.75', amount: '187.88' }); // 200.5 + 50 = 250.5 × 0.75 = 187.875
+    });
+    it('a rate without a target pays nothing over; per kg alone is a piece rate', () => {
+      expect(computeEarnings(base({ rates: [rate('daily', '500.00')], work: [day('2026-09-02', { units: '5000' })] })).lines).toHaveLength(1);
+      const perKg = computeEarnings(base({ rates: [rate('piece', '0.80', '2026-01-01', null, 'kg')], work: [day('2026-09-02', { units: '1200' })] }));
+      expect(perKg.lines[0]).toMatchObject({ description: 'Piece rate — 1200.000 kg', amount: '960.00' });
+    });
+  });
+
   it('warns about unpaid work: no rate that day, or no hours for an hourly worker', () => {
     const r = computeEarnings(base({ rates: [rate('hourly', '80.00', '2026-09-05')], work: [day('2026-09-02', { hours: '8' }), day('2026-09-06')] }));
     expect(r.warnings).toEqual([

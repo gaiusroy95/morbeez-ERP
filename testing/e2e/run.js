@@ -27,7 +27,7 @@ const CHAINS = {
     'owner-modules-e2e.js',
     'accounting-e2e.js', 'accounting-ui-e2e.js',
     'tax-e2e.js', 'tax-ui-e2e.js',
-    'workforce-e2e.js', 'workforce-ui-e2e.js',
+    'workforce-e2e.js', 'workforce-ui-e2e.js', 'loader-pay-e2e.js',
     'fleet-e2e.js', 'fleet-ui-e2e.js',
     'crates-e2e.js', 'crates-ui-e2e.js',
     'spot-e2e.js', 'spot-ui-e2e.js',

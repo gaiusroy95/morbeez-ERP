@@ -22,6 +22,7 @@ const LINE_LABEL: Record<SettlementLine['kind'], string> = {
   minimum_wage_topup: 'Minimum-wage top-up',
   adjustment: 'Adjustment',
   advance_recovery: 'Advance recovered',
+  crate_recovery: 'Crates recovered',
 };
 
 function Lines({ lines }: { lines: SettlementLine[] }) {

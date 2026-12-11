@@ -72,7 +72,7 @@ async function signIn(browser, email) {
     await submit(page, 'Save');
     await page.locator('.detail').getByRole('button', { name: 'New pay rate' }).click();
     await dialog().getByLabel('Paid', { exact: true }).selectOption('hourly');
-    await dialog().getByLabel('Rate (INR)').fill('70');
+    await dialog().getByLabel('Rate an hour (INR)').fill('70');
     await dialog().getByLabel('Starts on').fill(monthStart);
     await submit(page, 'Set rate');
     await page.waitForFunction(() => /₹70 an hour/.test(document.querySelector('.detail').textContent));

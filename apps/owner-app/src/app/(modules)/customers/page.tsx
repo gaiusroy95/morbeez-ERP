@@ -33,6 +33,7 @@ import {
   parseDecimal,
   parseLocation,
   parseMoney,
+  parseOptionalMoney,
   parseWholeNumber,
   type Parsed,
 } from '@/lib/parse';
@@ -428,6 +429,15 @@ function NewCustomerDialog({ onClose, onCreated }: { onClose: () => void; onCrea
 }
 
 /** How they give their order, as the profile shows it: "AI call · WhatsApp · call at 07:30 AM". */
+/** "Earns the crate incentive · missing ₹150.00, damaged replacement cost". */
+function crateRuleText(c: CustomerRecord, t: (s: string, v?: Record<string, string>) => string, currency: string): string {
+  const at = (v: string | null | undefined) => (v ? formatMoney(v, currency) : t('replacement cost'));
+  return [
+    c.crateIncentive === false ? t('No crate incentive') : t('Earns the crate incentive'),
+    t('missing {missing}, damaged {damaged}', { missing: at(c.crateMissingRecovery), damaged: at(c.crateDamageRecovery) }),
+  ].join(' · ');
+}
+
 function orderContactText(c: CustomerRecord, t: (s: string, v?: Record<string, string>) => string): string {
   const ways = [...(c.doNotCall ? [] : [t('AI call')]), ...(c.whatsappOrders === false ? [] : [t('WhatsApp')])];
   const at = clock(c.callTime ?? null);
@@ -437,6 +447,41 @@ function orderContactText(c: CustomerRecord, t: (s: string, v?: Record<string, s
 /** The pin as the location field shows it. */
 function locationText(pin: { latitude: string; longitude: string } | null): string {
   return pin ? `${Number(pin.latitude)}, ${Number(pin.longitude)}` : '';
+}
+
+/**
+ * The customer's crate rules for the driver (driver incentives V2, the
+ * client's crate table): whether their returns earn the crate incentive, and
+ * what a crate of theirs missing or damaged in the driver's care recovers
+ * from the driver (blank: the crate's replacement cost).
+ */
+function CrateRuleFields({
+  crateIncentive,
+  crateMissing,
+  crateDamage,
+  onChange,
+}: {
+  crateIncentive: boolean;
+  crateMissing: string;
+  crateDamage: string;
+  onChange: (patch: { crateIncentive?: boolean; crateMissing?: string; crateDamage?: string }) => void;
+}) {
+  const t = useT();
+  return (
+    <fieldset className="form-wide order-contact">
+      <legend>{t('Crates')}</legend>
+      <label className="check-row">
+        <input type="checkbox" checked={crateIncentive} onChange={(e) => onChange({ crateIncentive: e.target.checked })} />
+        <span>{t('Crate incentive — the driver earns it on crates brought back from them')}</span>
+      </label>
+      <Field label={t('Missing crate: recover from the driver (₹ per crate)')} hint={t('Blank: the crate’s replacement cost')}>
+        {(props) => <input {...props} inputMode="decimal" value={crateMissing} onChange={(e) => onChange({ crateMissing: e.target.value })} />}
+      </Field>
+      <Field label={t('Crate damaged by the driver: recover (₹ per crate)')} hint={t('Blank: the crate’s replacement cost')}>
+        {(props) => <input {...props} inputMode="decimal" value={crateDamage} onChange={(e) => onChange({ crateDamage: e.target.value })} />}
+      </Field>
+    </fieldset>
+  );
 }
 
 function EditCustomerDialog({
@@ -466,6 +511,9 @@ function EditCustomerDialog({
     aiCalls: !(customer.doNotCall ?? false),
     whatsappOrders: customer.whatsappOrders ?? true,
     callTime: customer.callTime ?? '',
+    crateIncentive: customer.crateIncentive ?? true,
+    crateMissing: customer.crateMissingRecovery ? String(Number(customer.crateMissingRecovery)) : '',
+    crateDamage: customer.crateDamageRecovery ? String(Number(customer.crateDamageRecovery)) : '',
   });
   const [problem, setProblem] = useState<string | null>(null);
   const [addingRoute, setAddingRoute] = useState<string | null>(null);
@@ -495,7 +543,9 @@ function EditCustomerDialog({
     const name = checkName(form.name);
     const email = checkEmail(form.email);
     const location = parseLocation(form.location);
-    const error = firstError([name, email, location]);
+    const missing = parseOptionalMoney(form.crateMissing, t('the missing-crate recovery'));
+    const damage = parseOptionalMoney(form.crateDamage, t('the damaged-crate recovery'));
+    const error = firstError([name, email, location, missing, damage]);
     if (error) return setProblem(error);
     setProblem(null);
     const at = (location as { value: { latitude: number; longitude: number } | null }).value;
@@ -517,6 +567,9 @@ function EditCustomerDialog({
       doNotCall: !form.aiCalls,
       whatsappOrders: form.whatsappOrders,
       callTime: form.callTime || null,
+      crateIncentive: form.crateIncentive,
+      crateMissingRecovery: (missing as { value: number | undefined }).value || null,
+      crateDamageRecovery: (damage as { value: number | undefined }).value || null,
       landmark: optionalText(form.landmark) ?? null,
       ...(moved && (at ? { latitude: at.latitude, longitude: at.longitude } : { latitude: null, longitude: null })),
     });
@@ -540,6 +593,7 @@ function EditCustomerDialog({
       <ShopFields customer={customer} location={form.location} landmark={form.landmark} photo={form.photo} onChange={set} />
       <PlaceFields place={form.place} address={form.address} onChange={set} />
       <OrderContactFields aiCalls={form.aiCalls} whatsappOrders={form.whatsappOrders} callTime={form.callTime} onChange={set} />
+      <CrateRuleFields crateIncentive={form.crateIncentive} crateMissing={form.crateMissing} crateDamage={form.crateDamage} onChange={set} />
       <EmailNotesFields email={form.email} notes={form.notes} onChange={set} />
       <LanguageField value={form.language} onChange={(language) => set({ language })} />
       </FormDialog>
@@ -795,6 +849,7 @@ function CustomerProfilePanel({ id, onClose }: { id: string; onClose: () => void
               ['Email', c.contact.email ?? '—'],
               ['Language', languageName(c.preferredLanguage)],
               ['Taking their order', orderContactText(c, t)],
+              ['Crates', crateRuleText(c, t, currency)],
               ...(money ?([['On-time payments', money.onTimePct === null ? '—' : `${money.onTimePct}%`]] as [string, string][]) : []),
               ...(money ? ([['Opening balance', <OpeningBalanceLine key="ob" opening={money.openingBalance} currency={currency} />]] as [string, React.ReactNode][]) : []),
             ]}

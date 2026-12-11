@@ -71,6 +71,8 @@ import {
   TripHistory,
   TripIncentives,
 } from './entities/driver-records.entity';
+import { JudgeShortfallDto } from './dto/judge-shortfall.dto';
+import { ShortfallFault } from './entities/delivery-stop.entity';
 
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 
@@ -577,6 +579,17 @@ export class LogisticsController {
     @Query() query: ReviewTripQueryDto,
   ): Promise<TripReview> {
     return this.logisticsService.reviewTrip(user.tenantId, tripId, query.cashReceived ?? null);
+  }
+
+  @Post(':id/shortfalls/:shortfallId/fault')
+  @RequirePermissions('logistics:reconcile')
+  judgeShortfall(
+    @CurrentUser() user: AuthContext,
+    @Param('id', ParseUUIDPipe) tripId: string,
+    @Param('shortfallId', ParseUUIDPipe) shortfallId: string,
+    @Body() dto: JudgeShortfallDto,
+  ): Promise<{ fault: ShortfallFault }> {
+    return this.logisticsService.judgeShortfall(user.tenantId, user.userId, tripId, shortfallId, dto.fault);
   }
 
   @Post(':id/hold')

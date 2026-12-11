@@ -32,6 +32,8 @@ export interface ProductRecord {
   lossTolerancePct: string | null;
   /** What one unit weighs (kg), for a product not sold by weight; null when sold by weight or not set. */
   unitWeightKg: string | null;
+  /** Its own loss bands for the driver's quality incentive (V2); null: the company's. */
+  qualityBands: { upToPct: number; payoutPct: number }[] | null;
   status: ProductStatus;
   version: number;
   createdAt: Date;

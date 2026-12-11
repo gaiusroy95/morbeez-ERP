@@ -39,6 +39,8 @@ export interface EarningsInput {
   minimumWages: MinimumWageRate[]; // any state/category; filtered here
   minWagePolicy: 'top_up' | 'warn';
   adjustments: { description: string; amount: string }[];
+  /** Crates missing or damaged in the driver's care, the owner-approved recovery (driver incentives V2): each a deduction. */
+  recoveries?: { description: string; amount: string }[];
   advances: { id: string; paidOn: string; outstanding: string }[]; // oldest first
   maxAdvanceRecovery: string | null; // null = recover as much as the net allows
 }
@@ -130,6 +132,8 @@ export function computeEarnings(input: EarningsInput): EarningsResult {
   const countedDays: { date: string; fraction: { num: bigint; den: bigint } }[] = [];
   const missingRate = new Set<string>();
   const missingHours = new Set<string>();
+  // A daily target (the client, 12 Dec 2026): each day's units above it, by the target and rate in force that day.
+  const overTarget = new Map<string, { target: bigint; rate: string; unit: string; qty: bigint; days: number }>();
 
   for (const d of eachDate(input.periodStart, input.periodEnd)) {
     const rate = inForceOn(input.rates, d);
@@ -137,6 +141,18 @@ export function computeEarnings(input: EarningsInput): EarningsResult {
     if (!rate) {
       if (done.length) missingRate.add(d);
       continue;
+    }
+    if (rate.targetUnits && rate.overTargetRate && done.length) {
+      const target = milli(rate.targetUnits);
+      const units = done.reduce((s, w) => s + (w.units === null ? 0n : milli(w.units)), 0n);
+      if (units > target) {
+        const unit = rate.unitLabel ?? 'units';
+        const key = `${target}:${rate.overTargetRate}:${unit}`;
+        const cur = overTarget.get(key) ?? { target, rate: rate.overTargetRate, unit, qty: 0n, days: 0 };
+        cur.qty += units - target;
+        cur.days += 1;
+        overTarget.set(key, cur);
+      }
     }
     switch (rate.payBasis) {
       case 'monthly': {
@@ -209,6 +225,21 @@ export function computeEarnings(input: EarningsInput): EarningsResult {
     }
   }
   const basic = lines.reduce((s, l) => s + toCents(l.amount), 0n);
+
+  // ---- Above the daily target: so much a unit (an incentive on the basic pay) ----
+  for (const o of overTarget.values()) {
+    const target = fromMilli(o.target).replace(/\.?0+$/, '') || '0';
+    const qty = fromMilli(o.qty);
+    lines.push(
+      line({
+        kind: 'incentive',
+        description: `Above the target of ${target} ${o.unit} a day — ${qty.replace(/\.?0+$/, '')} ${o.unit} over, on ${o.days} day(s)`,
+        quantity: qty,
+        rate: o.rate,
+        amount: multiplyToMoney(qty, o.rate),
+      }),
+    );
+  }
   const daysWorked = new Set(countedDays.map((c) => c.date)).size;
 
   // ---- Incentives: rules in force on the last day of the period ----
@@ -286,6 +317,12 @@ export function computeEarnings(input: EarningsInput): EarningsResult {
   for (const a of input.adjustments) {
     if (toCents(a.amount) === 0n) continue;
     lines.push(line({ kind: 'adjustment', description: a.description, amount: fromCents(toCents(a.amount)) }));
+  }
+
+  // ---- Crate recoveries (V2): deducted once, in full ----
+  for (const r of input.recoveries ?? []) {
+    if (toCents(r.amount) <= 0n) continue;
+    lines.push(line({ kind: 'crate_recovery', description: r.description, amount: fromCents(-toCents(r.amount)) }));
   }
 
   // ---- Advance recovery, oldest first, never below zero net ----

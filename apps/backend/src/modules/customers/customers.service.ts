@@ -266,6 +266,9 @@ export class CustomersService {
         ...(dto.doNotCall !== undefined && { doNotCall: dto.doNotCall }),
         ...(dto.whatsappOrders !== undefined && { whatsappOrders: dto.whatsappOrders }),
         ...(dto.callTime !== undefined && { callTime: dto.callTime || null }),
+        ...(dto.crateIncentive !== undefined && { crateIncentive: dto.crateIncentive }),
+        ...(dto.crateMissingRecovery !== undefined && { crateMissingRecovery: dto.crateMissingRecovery === null ? null : dto.crateMissingRecovery.toFixed(2) }),
+        ...(dto.crateDamageRecovery !== undefined && { crateDamageRecovery: dto.crateDamageRecovery === null ? null : dto.crateDamageRecovery.toFixed(2) }),
       });
       if (dto.routeId !== undefined && dto.routeId !== before.routeId) {
         await this.routes.placeWithClient(client, tenantId, 'customer', id, dto.routeId);

@@ -19,18 +19,24 @@ import { ErrorState, SkeletonLines } from '@/components/ui/Panel';
 import { apiSend, apiUpload } from '@/lib/api/client';
 import { KEYS, useAction } from '@/lib/hooks/use-action';
 import { useWorker } from '@/lib/hooks/use-workforce';
-import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
+import { formatDate, formatDateTime, formatMoney, formatRate, todayIn } from '@/lib/format';
 import { hasPermission, useSession } from '@/lib/hooks/use-tenant';
 import { displayLogin, normalizeIndianMobile } from '@/lib/phone';
-import { parseMoney } from '@/lib/parse';
+import { useDriverIncentives } from '@/lib/hooks/use-admin';
+import { DriverIncentivesSummary, IncentiveChoice, OwnRulesEditor, ownRulesBody, ownRulesProblem, rowsFromCompany, useDriverOwnIncentives, type OwnRuleRow } from './DriverOwnIncentives';
+import { useTenantProfile } from '@/lib/hooks/use-lookups';
+import { PayFields, payBody, payStateFrom, targetText, type PayState } from './PayFields';
 
 export const SKILL_LABEL = { unskilled: 'Unskilled', semi_skilled: 'Semi-skilled', skilled: 'Skilled', highly_skilled: 'Highly skilled' } as const;
 export const EMPLOYMENT_LABEL = { permanent: 'Permanent', casual: 'Casual (daily)', contract: 'Contract' } as const;
-export const ROLE_LABEL: Record<string, string> = { driver: 'Driver', warehouse: 'Warehouse', procurement: 'Procurement', finance: 'Finance', other: 'Other' };
+export const ROLE_LABEL: Record<string, string> = { driver: 'Driver', warehouse: 'Warehouse', loader: 'Loader', finance: 'Finance', other: 'Other' };
+
+/** Whole rupees, or to the paisa when there are paise: ₹650, ₹0.50 a kg. */
+const payMoney = (v: string, currency: string) => (Number(v) % 1 === 0 ? formatMoney(v, currency) : formatRate(v, currency));
 
 export function rateLabel(rate: PayRate | null, currency: string): string {
   if (!rate) return 'No pay rate';
-  const amount = formatMoney(rate.rate, currency);
+  const amount = payMoney(rate.rate, currency);
   switch (rate.payBasis) {
     case 'monthly':
       return `${amount} a month`;
@@ -41,6 +47,12 @@ export function rateLabel(rate: PayRate | null, currency: string): string {
     case 'piece':
       return `${amount} per ${rate.unitLabel}`;
   }
+}
+
+/** The rate with its daily target, if any: "₹500 a day + ₹0.50 a kg above 1000 kg a day". */
+export function payLabel(rate: PayRate | null, currency: string): string {
+  const extra = rate ? targetText(rate, (v) => payMoney(v, currency)) : null;
+  return extra ? `${rateLabel(rate, currency)} ${extra}` : rateLabel(rate, currency);
 }
 
 export function WorkersTable({
@@ -79,7 +91,7 @@ export function WorkersTable({
                 {EMPLOYMENT_LABEL[w.employmentType]}
                 <div className="cell-sub">{SKILL_LABEL[w.skillCategory]}</div>
               </td>
-              <td>{w.currentRate ? rateLabel(w.currentRate, currency) : <StatusBadge status="missing" tone="attention" label="No pay rate" />}</td>
+              <td>{w.currentRate ? payLabel(w.currentRate, currency) : <StatusBadge status="missing" tone="attention" label="No pay rate" />}</td>
               <td className="num">{Number(w.advanceOutstanding) ? formatMoney(w.advanceOutstanding, currency) : '—'}</td>
             </SelectableRow>
           ))}
@@ -109,6 +121,7 @@ export function WorkerPanel({
   const [link, setLink] = useState<LoginLink | null>(null);
   const { data: session } = useSession();
   const canInvite = hasPermission(session, 'users:write');
+  const canReadPay = hasPermission(session, 'payroll:read');
   if (isPending || error || !data) {
     return (
       <DetailPanel title="Worker" onClose={onClose}>
@@ -145,11 +158,14 @@ export function WorkerPanel({
         )}
         {canConfigure && (
           <button type="button" className="button button-primary" onClick={() => setDialog('rate')}>
-            New pay rate
+            {data.roleType === 'driver' ? 'Basic pay & incentives' : 'New pay rate'}
           </button>
         )}
       </ActionBar>
-      <h3 className="detail-subhead">Pay rates</h3>
+      <h3 className="detail-subhead">{data.roleType === 'driver' ? 'Basic pay' : 'Pay rates'}</h3>
+      {data.roleType === 'driver' && (
+        <p className="footnote">Their pay = basic pay (by the day or a monthly salary) + the incentives from each trip, paid together when you settle their pay.</p>
+      )}
       <div className="table-wrap">
         <table className="table">
           <thead>
@@ -163,7 +179,7 @@ export function WorkerPanel({
             {data.rates.length === 0 && <EmptyRow colSpan={3}>No pay rate — this worker can&apos;t be paid until one is set.</EmptyRow>}
             {data.rates.map((r) => (
               <tr key={r.id}>
-                <td>{rateLabel(r, currency)}</td>
+                <td>{payLabel(r, currency)}</td>
                 <td>{formatDate(r.effectiveFrom)}</td>
                 <td>{r.effectiveTo ? formatDate(r.effectiveTo) : 'Current'}</td>
               </tr>
@@ -172,6 +188,13 @@ export function WorkerPanel({
         </table>
       </div>
       <p className="footnote">A rate change starts from a date; pay already settled keeps the rate it was worked out with.</p>
+
+      {data.roleType === 'driver' && canReadPay && (
+        <>
+          <h3 className="detail-subhead">Incentive rules</h3>
+          <DriverIncentivesSummary employeeId={data.employeeId} canConfigure={canConfigure} />
+        </>
+      )}
 
       <h3 className="detail-subhead">Documents</h3>
       <DocumentsList worker={data} canWrite={canWrite} />
@@ -281,67 +304,132 @@ function ProfileDialog({ worker, states, onClose }: { worker: WorkerDetail; stat
   );
 }
 
+/**
+ * A new pay rate. For a driver (the client, 12 Dec 2026: "basic pay by the
+ * day or month + incentives"): their basic pay and, in the same place, the
+ * incentives on top — the company's or their own.
+ */
 function RateDialog({ worker, currency, onClose }: { worker: WorkerDetail; currency: string; onClose: () => void }) {
-  const [basis, setBasis] = useState<PayRate['payBasis']>(worker.currentRate?.payBasis ?? 'daily');
-  const [rate, setRate] = useState('');
-  const [unit, setUnit] = useState(worker.currentRate?.unitLabel ?? 'crate');
-  const [from, setFrom] = useState('');
+  const driver = worker.roleType === 'driver';
+  const timeZone = useTenantProfile().data?.timezone ?? 'Asia/Kolkata';
+  const [pay, setPay] = useState<PayState>(() => payStateFrom(worker.currentRate, todayIn(timeZone)));
   const [problem, setProblem] = useState<string | null>(null);
-  const save = useAction((body: unknown) => apiSend('POST', `workforce/workers/${worker.employeeId}/pay-rates`, body), [KEYS.workforce], onClose);
+  // The driver's incentives: as they are now, changed here if the owner wants.
+  const own = useDriverOwnIncentives(worker.employeeId, driver);
+  const [custom, setCustom] = useState<boolean | null>(null);
+  const [rows, setRows] = useState<OwnRuleRow[] | null>(null);
+  const isCustom = custom ?? own.data?.custom ?? false;
+  const ruleRows = rows ?? own.data?.rules.map((r) => ({ ...r, percent: String(Number(r.percent)) })) ?? null;
+  const save = useAction(
+    async (body: { rate: unknown; rules: OwnRuleRow[] | null | undefined }) => {
+      await apiSend('POST', `workforce/workers/${worker.employeeId}/pay-rates`, body.rate);
+      // undefined: the incentives weren't touched.
+      if (body.rules !== undefined) await apiSend('PUT', `workforce/workers/${worker.employeeId}/incentives`, body.rules ? ownRulesBody(body.rules) : { rules: [] });
+    },
+    [KEYS.workforce, ['workforce', 'worker', worker.employeeId, 'incentives']],
+    onClose,
+  );
   return (
     <FormDialog
-      title={`New pay rate — ${worker.name}`}
-      description={<p>The current rate ends the day before this one starts.</p>}
-      submitLabel="Set rate"
+      title={driver ? `Basic pay & incentives — ${worker.name}` : `New pay rate — ${worker.name}`}
+      description={
+        driver ? (
+          <p>Their pay = basic pay + the incentives from each trip, paid together when you settle their pay. The current basic pay ends the day before this one starts.</p>
+        ) : (
+          <p>The current rate ends the day before this one starts.</p>
+        )
+      }
+      submitLabel={driver ? 'Save' : 'Set rate'}
       pending={save.isPending}
       error={problem ?? save.error}
       onClose={onClose}
       onSubmit={() => {
-        const r = parseMoney(rate, 'the rate', true);
+        const r = payBody(pay);
         if (!r.ok) return setProblem(r.error);
-        if (!from) return setProblem('Choose the date it starts.');
-        if (basis === 'piece' && !unit.trim()) return setProblem('Say what one piece is.');
+        const changedRules = driver && own.data && (custom !== null || rows !== null);
+        if (changedRules && isCustom && ruleRows) {
+          const p = ownRulesProblem(ruleRows);
+          if (p) return setProblem(p);
+        }
         setProblem(null);
-        save.mutate({ payBasis: basis, rate: r.value, unitLabel: basis === 'piece' ? unit.trim() : undefined, effectiveFrom: from });
+        save.mutate({
+          rate: r.body,
+          rules: changedRules ? (isCustom ? ruleRows : null) : undefined,
+        });
       }}
     >
-      <Field label="Paid">
-        {(p) => (
-          <select {...p} value={basis} onChange={(e) => setBasis(e.target.value as PayRate['payBasis'])}>
-            <option value="monthly">A monthly salary</option>
-            <option value="daily">By the day</option>
-            <option value="hourly">By the hour</option>
-            <option value="piece">By the piece</option>
-          </select>
-        )}
-      </Field>
-      <Field label={`Rate (${currency})`}>{(p) => <input {...p} inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} />}</Field>
-      {basis === 'piece' && <Field label="Per">{(p) => <input {...p} maxLength={20} value={unit} onChange={(e) => setUnit(e.target.value)} />}</Field>}
-      <Field label="Starts on">{(p) => <input {...p} type="date" value={from} onChange={(e) => setFrom(e.target.value)} />}</Field>
+      {driver && <p className="form-section-title form-wide">Basic pay</p>}
+      <PayFields state={pay} onChange={setPay} currency={currency} />
+      {driver && (
+        <>
+          <p className="form-section-title form-wide">+ Incentives</p>
+          {own.error ? (
+            <div className="form-wide">
+              <ErrorState error={own.error} onRetry={() => own.refetch()} />
+            </div>
+          ) : !own.data || !ruleRows ? (
+            <div className="form-wide">
+              <SkeletonLines lines={2} />
+            </div>
+          ) : (
+            <>
+              <IncentiveChoice custom={isCustom} onChange={setCustom} />
+              {isCustom && <OwnRulesEditor rows={ruleRows} onChange={setRows} />}
+            </>
+          )}
+        </>
+      )}
     </FormDialog>
   );
 }
 
-export function AddWorkerDialog({ onClose, onAdded }: { onClose: () => void; onAdded: (id: string) => void }) {
+export function AddWorkerDialog({ onClose, onAdded, currency = 'INR' }: { onClose: () => void; onAdded: (id: string) => void; currency?: string }) {
   const { data: session } = useSession();
+  const timeZone = useTenantProfile().data?.timezone ?? 'Asia/Kolkata';
+  // Their pay, in the same window (the client, 12 Dec 2026); left blank, it's set on their page later.
+  const offerPay = hasPermission(session, 'payroll:configure');
+  const [pay, setPay] = useState<PayState>(() => payStateFrom(null, todayIn(timeZone)));
   const canInvite = hasPermission(session, 'users:write');
   const [f, setF] = useState({ name: '', role: 'driver', phone: '', address: '', login: true });
   const set = (p: Partial<typeof f>) => setF({ ...f, ...p });
   const [problem, setProblem] = useState<string | null>(null);
   const [added, setAdded] = useState<AddedWorker | null>(null);
   const offerLogin = canInvite && f.role === 'driver';
+  // A driver's incentive rules: the company's, or customised for them (the client, 12 Dec 2026).
+  const offerRules = hasPermission(session, 'payroll:configure') && f.role === 'driver';
+  const [custom, setCustom] = useState(false);
+  const [rows, setRows] = useState<OwnRuleRow[] | null>(null);
+  const company = useDriverIncentives(offerRules && custom);
+  const ruleRows = rows ?? (company.data ? rowsFromCompany(company.data) : null);
+  const wantsRules = offerRules && custom;
   const add = useAction(
-    async (body: AddWorkerBody & { login: boolean }): Promise<AddedWorker> => {
-      const { login, ...worker } = body;
+    async (body: AddWorkerBody & { login: boolean; rules: OwnRuleRow[] | null; pay: Record<string, unknown> | null }): Promise<AddedWorker> => {
+      const { login, rules, pay: payRate, ...worker } = body;
       const created = await apiSend<WorkerDetail>('POST', 'workforce/workers', worker);
-      if (!login) return { id: created.employeeId, name: created.name, link: null, linkError: null };
+      // Pay and rules are saved after the worker; one that fails is said so, set again from their page.
+      let rulesError: string | null = null;
+      if (payRate) {
+        try {
+          await apiSend('POST', `workforce/workers/${created.employeeId}/pay-rates`, payRate);
+        } catch (err) {
+          rulesError = `Their pay: ${(err as Error).message}`;
+        }
+      }
+      if (rules) {
+        try {
+          await apiSend('PUT', `workforce/workers/${created.employeeId}/incentives`, ownRulesBody(rules));
+        } catch (err) {
+          rulesError = [rulesError, `Their incentive rules: ${(err as Error).message}`].filter(Boolean).join(' ');
+        }
+      }
+      if (!login) return { id: created.employeeId, name: created.name, link: null, linkError: rulesError && `Not everything was saved. ${rulesError}` };
       // The worker is saved either way. A login that can't be made (a number
       // already in use) is said so, and can be retried from their page.
       try {
         const link = await apiSend<LoginLink>('POST', `workforce/workers/${created.employeeId}/login-link`, {});
-        return { id: created.employeeId, name: created.name, link, linkError: null };
+        return { id: created.employeeId, name: created.name, link, linkError: null, rulesError };
       } catch (err) {
-        return { id: created.employeeId, name: created.name, link: null, linkError: (err as Error).message };
+        return { id: created.employeeId, name: created.name, link: null, linkError: `Their login wasn't made: ${(err as Error).message} Open their page to try again with another number.`, rulesError };
       }
     },
     [KEYS.workforce, ['lookup', 'employees'], KEYS.delegation],
@@ -349,13 +437,16 @@ export function AddWorkerDialog({ onClose, onAdded }: { onClose: () => void; onA
   );
 
   if (added?.link) {
-    return <LoginLinkDialog name={added.name} link={added.link} onClose={() => onAdded(added.id)} />;
+    const rulesError = added.rulesError;
+    // The link first; then, if their incentive rules failed, that is said before their page opens.
+    const next = () => (rulesError ? setAdded({ ...added, link: null, linkError: `Not everything was saved. ${rulesError}`, rulesError: null }) : onAdded(added.id));
+    return <LoginLinkDialog name={added.name} link={added.link} onClose={next} />;
   }
   if (added?.linkError) {
     return (
       <FormDialog
         title={`${added.name} is added`}
-        description={<p>Their login wasn&apos;t made: {added.linkError} Open their page to try again with another number.</p>}
+        description={<p>{added.linkError}{added.rulesError ? ` Not everything else was saved either. ${added.rulesError}` : ''}</p>}
         submitLabel="Open their page"
         pending={false}
         error={null}
@@ -369,7 +460,7 @@ export function AddWorkerDialog({ onClose, onAdded }: { onClose: () => void; onA
   return (
     <FormDialog
       title="Add a worker"
-      description={<p>Pay rate and employment details can be set on their page afterwards.</p>}
+      description={<p>{offerPay ? 'Their pay can be set here or on their page afterwards; employment details and ID on their page.' : 'Pay and employment details are set on their page afterwards.'}</p>}
       submitLabel={wantsLogin ? 'Add and get login link' : 'Add worker'}
       pending={add.isPending}
       error={problem ?? add.error}
@@ -378,8 +469,23 @@ export function AddWorkerDialog({ onClose, onAdded }: { onClose: () => void; onA
         if (f.name.trim().length < 2) return setProblem('Enter their name.');
         if (wantsLogin && !normalizeIndianMobile(f.phone)) return setProblem('Enter their 10-digit mobile number: it is what they sign in with.');
         if (f.phone.trim() && !/^[0-9+ -]{6,20}$/.test(f.phone.trim())) return setProblem('That phone number looks wrong.');
+        if (wantsRules && !ruleRows) return setProblem('The company rules are still loading — try again in a moment.');
+        const rulesProblem = wantsRules && ruleRows ? ownRulesProblem(ruleRows) : null;
+        if (rulesProblem) return setProblem(rulesProblem);
+        // Pay: blank is "later"; anything entered must be right.
+        const payGiven = offerPay && pay.amount.trim() !== '';
+        const payParsed = payGiven ? payBody(pay) : null;
+        if (payParsed && !payParsed.ok) return setProblem(payParsed.error);
         setProblem(null);
-        add.mutate({ name: f.name.trim(), roleType: f.role, phone: f.phone.trim() || null, address: f.address.trim() || null, login: wantsLogin });
+        add.mutate({
+          name: f.name.trim(),
+          roleType: f.role,
+          phone: f.phone.trim() || null,
+          address: f.address.trim() || null,
+          login: wantsLogin,
+          rules: wantsRules ? ruleRows : null,
+          pay: payParsed && payParsed.ok ? payParsed.body : null,
+        });
       }}
     >
       <Field label="Name" wide>
@@ -418,6 +524,26 @@ export function AddWorkerDialog({ onClose, onAdded }: { onClose: () => void; onA
           <label htmlFor="worker-login">Give them a login for the Driver app — you get a link to send them, to set their own password</label>
         </div>
       )}
+      {offerPay && (
+        <>
+          <p className="form-section-title form-wide">{f.role === 'driver' ? 'Basic pay' : 'Pay'}</p>
+          <PayFields state={pay} onChange={setPay} currency={currency} optional />
+        </>
+      )}
+      {offerRules && <p className="form-section-title form-wide">+ Incentives</p>}
+      {offerRules && <IncentiveChoice custom={custom} onChange={setCustom} />}
+      {wantsRules &&
+        (company.error ? (
+          <div className="form-wide">
+            <ErrorState error={company.error} onRetry={() => company.refetch()} />
+          </div>
+        ) : ruleRows ? (
+          <OwnRulesEditor rows={ruleRows} onChange={setRows} />
+        ) : (
+          <div className="form-wide">
+            <SkeletonLines lines={4} />
+          </div>
+        ))}
       <p className="footnote form-wide">ID documents (Aadhaar, licence) are attached on their page after adding.</p>
     </FormDialog>
   );
@@ -428,6 +554,7 @@ interface AddedWorker {
   name: string;
   link: LoginLink | null;
   linkError: string | null;
+  rulesError?: string | null;
 }
 
 // ---- App login ----

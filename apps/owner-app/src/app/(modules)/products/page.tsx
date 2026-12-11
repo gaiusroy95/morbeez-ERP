@@ -12,6 +12,7 @@ import { KEYS, useAction } from '@/lib/hooks/use-action';
 import { useCurrency, useTenantProfile } from '@/lib/hooks/use-lookups';
 import { hasPermission, useSession } from '@/lib/hooks/use-tenant';
 import { formatMoney } from '@/lib/format';
+import { StepsEditor, bandsToSteps, stepsToBands, stepsValid, type Step } from '@/components/people/DriverIncentives';
 
 const SUBTITLE = 'What you trade and how it is counted. Prices come from your actual sales, not a fixed list.';
 
@@ -143,6 +144,11 @@ function ProductDialog({ product, currency, onClose }: { product: ProductRecord 
   const [tolerance, setTolerance] = useState(product?.lossTolerancePct !== null && product?.lossTolerancePct !== undefined ? String(Number(product.lossTolerancePct)) : '');
   const [reference, setReference] = useState(product?.basePrice ?? '');
   const [unitWeight, setUnitWeight] = useState(product?.unitWeightKg ? String(Number(product.unitWeightKg)) : '');
+  // The driver's quality incentive: this product's own loss bands, or the company's.
+  const [ownBands, setOwnBands] = useState(!!product?.qualityBands);
+  const [bands, setBands] = useState<Step[]>(
+    product?.qualityBands ? bandsToSteps(product.qualityBands) : [{ edge: '1', payout: '100' }, { edge: '2', payout: '75' }, { edge: '3', payout: '50' }],
+  );
   const [problem, setProblem] = useState<string | null>(null);
   const save = useAction(
     (body: Record<string, unknown>) => (product ? apiSend('PATCH', `products/${product.id}`, body) : apiSend('POST', 'products', body)),
@@ -162,6 +168,7 @@ function ProductDialog({ product, currency, onClose }: { product: ProductRecord 
     const byWeight = effectiveUom === 'kg' || effectiveUom === 'g';
     const weight = byWeight || unitWeight.trim() === '' ? null : Number(unitWeight);
     if (weight !== null && !(weight > 0 && weight <= 1000)) return setProblem('The weight of one unit is in kg — more than 0, up to 1000 — or blank.');
+    if (product && ownBands && !stepsValid(bands, 100)) return setProblem('Quality bands: each row up to a higher loss % (0–100) than the one before, with a payout of 0–1000%.');
     setProblem(null);
     const body: Record<string, unknown> = {
       name: name.trim(),
@@ -171,7 +178,7 @@ function ProductDialog({ product, currency, onClose }: { product: ProductRecord 
       ...(kind === 'egg' ? { packSize: tray } : {}),
       ...(byWeight ? {} : { unitWeightKg: weight }),
     };
-    if (product) save.mutate({ version: product.version, ...body, ...(kind === 'standard' ? { baseUom: uom } : {}) });
+    if (product) save.mutate({ version: product.version, ...body, qualityBands: ownBands ? stepsToBands(bands) : null, ...(kind === 'standard' ? { baseUom: uom } : {}) });
     else save.mutate({ ...body, kind, baseUom: kind === 'standard' ? uom : kind === 'egg' ? 'piece' : 'kg' });
   };
 
@@ -237,6 +244,20 @@ function ProductDialog({ product, currency, onClose }: { product: ProductRecord 
       <Field label={`Reference price (${currency}, optional)`} hint={kind === 'live_bird' ? 'Per kg of live weight' : kind === 'egg' ? 'Per egg' : undefined}>
         {(p) => <input {...p} inputMode="decimal" value={reference} onChange={(e) => setReference(e.target.value)} />}
       </Field>
+      {product && (
+        <fieldset className="form-wide order-contact">
+          <legend>Driver quality incentive</legend>
+          <p className="muted">
+            Rejections caused in transport and weight lost on the way, as a % of what the driver carried. Up to each loss, the
+            driver earns that share of the quality incentive; above the last, nothing.
+          </p>
+          <label className="check-row">
+            <input type="checkbox" checked={ownBands} onChange={(e) => setOwnBands(e.target.checked)} />
+            <span>Own loss bands for {product.name} (otherwise the company&apos;s)</span>
+          </label>
+          {ownBands && <StepsEditor name="Quality band" steps={bands} onChange={setBands} edgeLabel="Loss up to %" payoutLabel="Payout %" />}
+        </fieldset>
+      )}
     </FormDialog>
   );
 }

@@ -15,7 +15,9 @@ export type MovementKind =
   | 'collected'
   | 'lost'
   | 'correction';
-export type LossRecovery = 'absorbed' | 'invoiced' | 'deducted';
+export type LossRecovery = 'absorbed' | 'invoiced' | 'deducted' | 'driver';
+/** Why crates went (driver incentives V2): missing or damaged in the driver's care is recoverable from them; damaged before delivery isn't. */
+export type LossCause = 'missing' | 'damaged_by_driver' | 'damaged_before_delivery';
 
 export interface CrateSettings {
   customerOverdueDays: number;
@@ -88,6 +90,9 @@ export interface LossRecord {
   invoiceId: string | null;
   invoiceNumber: string | null;
   reason: string;
+  cause: LossCause | null;
+  /** Recovered from the trip's driver: who, at their next settlement. */
+  driverName: string | null;
   occurredAt: Date;
 }
 
@@ -117,6 +122,8 @@ export interface TripCrates {
   tripId: string;
   vehicleId: string;
   registrationNumber: string;
+  /** Who drove it: missing or driver-damaged crates are recovered from them (driver incentives V2). */
+  driverName: string | null;
   status: string;
   onVehicle: { crateTypeId: string; code: string; balance: number }[]; // the vehicle's balance now
   loaded: number;

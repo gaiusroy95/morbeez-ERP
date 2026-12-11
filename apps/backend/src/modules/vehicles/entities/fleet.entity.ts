@@ -207,6 +207,16 @@ export interface VehicleDetail extends VehicleOverview {
   loans: LoanView[];
   hireContracts: HireContract[];
   hireBills: HireBill[];
+  /** Its own mileage target for the driver incentive (V2); null: the company's. */
+  mileageTarget: VehicleMileageTarget | null;
+}
+
+/** A vehicle's own mileage target: expected and minimum km/l, and its own slabs (null: the company's). */
+export interface VehicleMileageTarget {
+  expectedKmPerLitre: string;
+  minimumKmPerLitre: string | null;
+  tiers: { fromPct: number; payoutPct: number }[] | null;
+  version: number;
 }
 
 export interface EconomicsRow {
