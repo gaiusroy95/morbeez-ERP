@@ -6,6 +6,7 @@ import { TenantRepository } from './repositories/tenant.repository';
 import { DatabaseService } from '../../infra/database/database.service';
 import { UsersService } from '../users/users.service';
 import { TenantRecord } from './entities/tenant.entity';
+import { ConfigService } from '@nestjs/config';
 
 const mockTenant: TenantRecord = {
   id: 'tenant-1',
@@ -53,12 +54,14 @@ describe('TenantService', () => {
             createWithClient: jest.fn(),
             findById: jest.fn(),
             update: jest.fn(),
+            ownerLogins: jest.fn().mockResolvedValue([]),
           },
         },
         {
           provide: UsersService,
           useValue: { provisionOwner: jest.fn() },
         },
+        { provide: ConfigService, useValue: { get: () => '+916282873542' } },
       ],
     }).compile();
 
@@ -140,5 +143,26 @@ describe('TenantService', () => {
     tenants.findById.mockResolvedValue(null);
 
     await expect(service.getById('nonexistent')).rejects.toBeInstanceOf(NotFoundException);
+  });
+  describe('a business the Morbeez support team owns (SUPPORT_LOGINS)', () => {
+    const ended = { ...mockTenant, trialEndsAt: new Date('2026-11-01T00:00:00Z') };
+
+    it('has no trial: a business the support number owns is never held, whoever is signed in', async () => {
+      tenants.findById.mockResolvedValue(ended);
+      tenants.ownerLogins.mockResolvedValue(['+916282873542']);
+      await expect(service.access('tenant-1')).resolves.toMatchObject({ state: 'unlimited', trialDaysLeft: null });
+    });
+
+    it('any other business keeps its own trial — a number one digit off does not qualify', async () => {
+      tenants.findById.mockResolvedValue(ended);
+      tenants.ownerLogins.mockResolvedValue(['+916282873543']);
+      await expect(service.access('tenant-1')).resolves.toMatchObject({ state: 'ended' });
+    });
+
+    it('a paid business is not looked up at all', async () => {
+      tenants.findById.mockResolvedValue({ ...mockTenant, subscribedUntil: new Date('2099-01-01T00:00:00Z') });
+      await expect(service.access('tenant-1')).resolves.toMatchObject({ state: 'active' });
+      expect(tenants.ownerLogins).not.toHaveBeenCalled();
+    });
   });
 });

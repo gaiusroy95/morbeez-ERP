@@ -1,4 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Env } from '../../config/env.validation';
+import { isSupportLogin } from '../../common/support';
 import { DatabaseService } from '../../infra/database/database.service';
 import { TenantRepository } from './repositories/tenant.repository';
 import { accessOf, TenantAccess, TenantRecord, TRIAL_DAYS } from './entities/tenant.entity';
@@ -16,6 +19,7 @@ export class TenantService {
     private readonly db: DatabaseService,
     private readonly tenants: TenantRepository,
     private readonly users: UsersService,
+    private readonly config: ConfigService<Env, true>,
   ) {}
 
   /**
@@ -72,9 +76,22 @@ export class TenantService {
   async access(tenantId: string): Promise<TenantAccess> {
     const hit = this.accessCache.get(tenantId);
     if (hit && Date.now() - hit.at < ACCESS_CACHE_MS) return hit.access;
-    const access = accessOf(await this.getById(tenantId));
+    let access = accessOf(await this.getById(tenantId));
+    // A business the Morbeez support team owns (SUPPORT_LOGINS — the person
+    // testing Morbeez, on his own project) has no trial: everyone in it, his
+    // test drivers included, can always work (the client, 14 Dec 2026). Any
+    // other business keeps its own trial and subscription.
+    if ((access.state === 'trial' || access.state === 'ended') && (await this.ownedBySupport(tenantId))) {
+      access = { ...access, state: 'unlimited', trialDaysLeft: null };
+    }
     this.accessCache.set(tenantId, { access, at: Date.now() });
     return access;
+  }
+
+  private async ownedBySupport(tenantId: string): Promise<boolean> {
+    const configured = this.config.get('SUPPORT_LOGINS', { infer: true });
+    const owners = await this.tenants.ownerLogins(tenantId);
+    return owners.some((login) => isSupportLogin(login, configured));
   }
 
   /** Records that a business has paid through [until] (the team's CLI). */

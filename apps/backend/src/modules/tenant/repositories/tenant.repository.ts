@@ -68,6 +68,24 @@ export class TenantRepository {
     return result.rows[0] ? toTenantRecord(result.rows[0]) : null;
   }
 
+  /**
+   * The sign-ins (phone and email) of a business's active owners — for the
+   * Morbeez support team's own businesses (SUPPORT_LOGINS), which no trial
+   * applies to. Read under the business's own RLS context.
+   */
+  async ownerLogins(tenantId: string): Promise<string[]> {
+    return this.db.withTenant(tenantId, async (client) => {
+      const result = await client.query<{ phone: string | null; email: string | null }>(
+        `SELECT u.phone, u.email
+           FROM identity.app_user u
+           JOIN identity.user_role ur ON ur.user_id = u.id
+           JOIN identity.role r ON r.id = ur.role_id
+          WHERE r.name = 'Owner' AND u.status = 'active'`,
+      );
+      return result.rows.flatMap((row) => [row.phone, row.email].filter((login): login is string => Boolean(login)));
+    });
+  }
+
   /** [trialDays] null: no trial limit (a business the team sets up on its own terms). */
   async createWithClient(
     client: PoolClient,
